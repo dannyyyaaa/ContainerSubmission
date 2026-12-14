@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Сводка парка — Где мой контейнер?</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header>
+    <h1>Сводка парка</h1>
+    <nav>
+      <a href="/">Поиск</a>
+      {% if user["role"] == "dispatcher" %}
+      <a href="/import">Импорт реестра</a>
+      {% endif %}
+    </nav>
+    <form action="/logout" method="post">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <span>{{ user["login"] }}</span>
+      <button type="submit">Выйти</button>
+    </form>
+  </header>
+  <main>
+    <p class="rules">{{ rules }}</p>
+    <form action="/summary" method="get">
+      <label for="at">Момент среза (Москва)</label>
+      <input type="datetime-local" id="at" name="at" value="{{ at }}">
+      <label for="start">Начало периода затрат</label>
+      <input type="date" id="start" name="start" value="{{ start }}">
+      <label for="end">Конец периода (не включая)</label>
+      <input type="date" id="end" name="end" value="{{ end }}">
+      <button type="submit">Показать</button>
+    </form>
+    <section>
+      <h2>Состояния на {{ at_msk }}</h2>
+      <p class="fleet-total">Всего контейнеров: {{ total }}. Сумма групп: {{ groups_sum }}.</p>
+      <table class="groups">
+        <thead>
+          <tr><th>Группа</th><th>Количество</th><th>Контейнеры</th></tr>
+        </thead>
+        <tbody>
+          {% for key, label in groups_ru %}
+          <tr data-group="{{ key }}">
+            <th>{{ label }}</th>
+            <td class="count">{{ groups[key] | length }}</td>
+            <td class="numbers">
+              {% for number in groups[key] %}
+              <a href="/containers/{{ number }}">{{ number }}</a>{% if not loop.last %}, {% endif %}
+              {% else %}—
+              {% endfor %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </section>
+    <section>
+      <h2>Расходы на ремонт за период [{{ start_msk }}, {{ end_msk }})</h2>
+      <p class="costs-total">Итого за период: {{ costs_total_rub }} руб.</p>
+      {% if costs %}
+      <table class="costs">
+        <thead>
+          <tr><th>Контейнер</th><th>Событие</th><th>Завершён (Москва)</th><th>Сумма, руб.</th></tr>
+        </thead>
+        <tbody>
+          {% for row in costs %}
+          <tr class="cost-row">
+            <td><a href="/containers/{{ row['number'] }}">{{ row["number"] }}</a></td>
+            <td class="event">событие №{{ row["event_id"] }}</td>
+            <td>{{ row["at_msk"] }}</td>
+            <td class="rub">{{ row["cost_rub"] }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% else %}
+      <p>Завершённых ремонтов в периоде нет.</p>
+      {% endif %}
+    </section>
+  </main>
+</body>
+</html>

@@ -11,7 +11,10 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import auth, billing, db, events, exchange, fresh, imports, iso, photos, repairs
+from . import (
+    auth, billing, db, events, exchange, fresh, imports, iso, photos, repairs,
+    summary,
+)
 
 BASE_DIR = Path(__file__).resolve().parent
 
@@ -29,6 +32,11 @@ LOAD_RU = {"empty": "порожний", "laden": "гружёный"}
 
 def msk_to_utc(value: str) -> str:
     dt = datetime.strptime(value, "%Y-%m-%dT%H:%M").replace(tzinfo=MSK)
+    return dt.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def msk_date_to_utc(value: str) -> str:
+    dt = datetime.strptime(value, "%Y-%m-%d").replace(tzinfo=MSK)
     return dt.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
@@ -236,6 +244,71 @@ def create_app(config: dict | None = None) -> FastAPI:
                 "page": page,
                 "total": total,
                 "has_next": imports.PAGE_SIZE * page < total,
+            },
+        )
+
+    @app.get("/summary", response_class=HTMLResponse)
+    def summary_page(
+        request: Request,
+        at: str | None = None,
+        start: str | None = None,
+        end: str | None = None,
+    ):
+        user = current_user(request)
+        if user is None:
+            return login_redirect()
+        try:
+            as_of = msk_to_utc(at) if at else events.utc_now()
+            at_msk = events.parse_utc(as_of).astimezone(MSK)
+            if not start:
+                start = at_msk.strftime("%Y-%m-01")
+            if not end:
+                month = at_msk.replace(day=1) + timedelta(days=32)
+                end = month.strftime("%Y-%m-01")
+            start_utc = msk_date_to_utc(start)
+            end_utc = msk_date_to_utc(end)
+        except ValueError:
+            return HTMLResponse("Неверные параметры периода", status_code=400)
+        if end_utc <= start_utc:
+            return HTMLResponse(
+                "Конец периода должен быть позже начала", status_code=400
+            )
+        conn = db.connect(cfg["db_path"])
+        try:
+            groups = summary.fleet_groups(conn, as_of)
+            cost_rows, costs_total = summary.repair_costs(
+                conn, start_utc, end_utc, as_of
+            )
+        finally:
+            conn.close()
+        costs = [
+            {
+                "number": r["number"],
+                "event_id": r["event_id"],
+                "at_msk": to_msk(r["occurred_at"]),
+                "cost_rub": billing.format_rub(r["cost_kop"]),
+            }
+            for r in cost_rows
+        ]
+        return templates.TemplateResponse(
+            request,
+            "summary.html",
+            {
+                "user": user,
+                "csrf": user["csrf"],
+                "rules": summary.RULES_TEXT,
+                "groups": groups,
+                "groups_ru": [(k, summary.GROUP_RU[k]) for k in summary.GROUP_ORDER],
+                "total": sum(len(v) for v in groups.values()),
+                "groups_sum": sum(len(v) for v in groups.values()),
+                "costs": costs,
+                "costs_total_rub": billing.format_rub(costs_total),
+                "at": at or "",
+                "at_msk": to_msk(as_of),
+                "start": start,
+                "end": end,
+                "start_msk": datetime.strptime(start, "%Y-%m-%d").strftime("%d.%m.%Y"),
+                "end_msk": datetime.strptime(end, "%Y-%m-%d").strftime("%d.%m.%Y"),
             },
         )
 
