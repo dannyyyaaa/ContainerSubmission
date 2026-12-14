@@ -2,12 +2,12 @@ import os
 import sqlite3
 from pathlib import Path
 
-from fastapi import FastAPI, Form, Request
+from fastapi import FastAPI, File, Form, Request, UploadFile
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import auth, db
+from . import auth, db, imports
 
 BASE_DIR = Path(__file__).resolve().parent
 
@@ -120,6 +120,39 @@ def create_app(config: dict | None = None) -> FastAPI:
             return HTMLResponse("Доступ запрещён", status_code=403)
         return templates.TemplateResponse(
             request, "import.html", {"user": user, "csrf": user["csrf"]}
+        )
+
+    @app.post("/imports/preview", response_class=HTMLResponse)
+    async def imports_preview(
+        request: Request, csrf: str = Form(...), file: UploadFile = File(...)
+    ):
+        user = current_user(request)
+        if user is None:
+            return login_redirect()
+        if require_role(user, "dispatcher"):
+            return HTMLResponse("Доступ запрещён", status_code=403)
+        if not auth.check_csrf(user, csrf):
+            return HTMLResponse("Неверный CSRF-токен", status_code=403)
+        if not (file.filename or "").lower().endswith(".xlsx"):
+            return HTMLResponse(
+                "Принимаются только файлы XLSX", status_code=400
+            )
+        data = await file.read(imports.MAX_FILE_BYTES + 1)
+        try:
+            rows = imports.parse_registry(data)
+        except imports.ImportError400 as exc:
+            return HTMLResponse(f"Файл отклонён: {exc}", status_code=400)
+        conn = db.connect(cfg["db_path"])
+        try:
+            with db.operation(conn):
+                import_id = imports.save_import(conn, data, rows, user["id"])
+            shown = imports.read_rows(conn, import_id)
+        finally:
+            conn.close()
+        return templates.TemplateResponse(
+            request,
+            "import_preview.html",
+            {"user": user, "csrf": user["csrf"], "import_id": import_id, "rows": shown},
         )
 
     return app
