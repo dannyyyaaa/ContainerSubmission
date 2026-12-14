@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Где мой контейнер?</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header>
+    <h1>Где мой контейнер?</h1>
+    <nav>
+      <a href="/">Поиск</a>
+      <a href="/import">Импорт реестра</a>
+    </nav>
+  </header>
+  <main>
+    <form action="/" method="get">
+      <label for="q">Номер контейнера</label>
+      <input type="text" id="q" name="q" placeholder="Например, CSQU3054383">
+      <button type="submit">Найти</button>
+    </form>
+    <section>
+      <h2>Контейнеры</h2>
+      {% if containers %}
+      <ul>
+        {% for c in containers %}
+        <li>{{ c }}</li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p>Пока нет ни одного контейнера. <a href="/import">Импортируйте реестр</a>, чтобы начать.</p>
+      {% endif %}
+    </section>
+  </main>
+</body>
+</html>

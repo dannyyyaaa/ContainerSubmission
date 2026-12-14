@@ -1,7 +1,12 @@
 import os
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.responses import HTMLResponse
+from fastapi.staticfiles import StaticFiles
+from fastapi.templating import Jinja2Templates
+
+BASE_DIR = Path(__file__).resolve().parent
 
 
 def create_app(config: dict | None = None) -> FastAPI:
@@ -16,10 +21,19 @@ def create_app(config: dict | None = None) -> FastAPI:
 
     app = FastAPI(title="Где мой контейнер?")
     app.state.config = cfg
+    templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
+
+    app.mount("/static", StaticFiles(directory=str(BASE_DIR / "static")), name="static")
 
     @app.get("/health")
     def health():
         return {"ok": True}
+
+    @app.get("/", response_class=HTMLResponse)
+    def index(request: Request):
+        return templates.TemplateResponse(
+            request, "index.html", {"containers": []}
+        )
 
     return app
 

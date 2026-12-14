@@ -1,0 +1,44 @@
+body {
+  margin: 0;
+  font-family: system-ui, sans-serif;
+  color: #1c1c1c;
+  background: #f6f7f9;
+}
+
+header {
+  background: #1f3a5f;
+  color: #fff;
+  padding: 1rem;
+}
+
+header h1 {
+  margin: 0 0 0.5rem;
+  font-size: 1.4rem;
+}
+
+nav a {
+  color: #cfe0ff;
+  margin-right: 1rem;
+}
+
+main {
+  padding: 1rem;
+}
+
+form {
+  margin-bottom: 1.5rem;
+}
+
+label {
+  display: block;
+  margin-bottom: 0.25rem;
+}
+
+input[type="text"] {
+  padding: 0.4rem;
+  min-width: 16rem;
+}
+
+button {
+  padding: 0.4rem 1rem;
+}
