@@ -2,6 +2,7 @@ import os
 import secrets
 import sqlite3
 from datetime import datetime, timedelta, timezone
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 from fastapi import FastAPI, File, Form, Request, UploadFile
@@ -33,6 +34,20 @@ def msk_to_utc(value: str) -> str:
 def to_msk(value: str) -> str:
     dt = events.parse_utc(value)
     return dt.astimezone(MSK).strftime("%d.%m.%Y %H:%M")
+
+
+def parse_rate_kop(value: str) -> int:
+    """Ставка в рублях из строки через Decimal, максимум два знака, в копейки."""
+    try:
+        rate = Decimal(value.strip())
+    except (InvalidOperation, ValueError):
+        raise events.EventError("ставка: нужно число в рублях")
+    if rate < 0:
+        raise events.EventError("ставка не может быть отрицательной")
+    kop = rate * 100
+    if kop != kop.to_integral_value():
+        raise events.EventError("ставка: не больше двух знаков после запятой")
+    return int(kop)
 
 
 def state_line(state: events.State) -> str:
@@ -241,6 +256,7 @@ def create_app(config: dict | None = None) -> FastAPI:
             conn.close()
         evts = [events.Event.from_row(r) for r in ev_rows]
         state = events.reduce(evts)
+        returned = not state.rent_open and any(e.kind == "RETURNED" for e in evts)
         history = [
             {
                 "id": ev.id,
@@ -270,6 +286,11 @@ def create_app(config: dict | None = None) -> FastAPI:
                 "ok": ok,
                 "kinds": DISPATCHER_KINDS,
                 "keys": {kind: secrets.token_urlsafe(16) for kind in DISPATCHER_KINDS},
+                "returned": returned,
+                "rent_keys": {
+                    action: secrets.token_urlsafe(16)
+                    for action in ("issue", "return")
+                },
             },
         )
 
@@ -309,6 +330,75 @@ def create_app(config: dict | None = None) -> FastAPI:
             data["condition"] = str(form.get("condition", ""))
         if kind == "ASSIGNED":
             data["trip"] = str(form.get("trip", ""))
+        reason = str(form.get("reason", "")).strip() or None
+        request_key = str(form.get("request_key", "")).strip() or None
+        conn = db.connect(cfg["db_path"])
+        try:
+            container = conn.execute(
+                "SELECT id FROM containers WHERE number = ?",
+                (iso.normalize(number),),
+            ).fetchone()
+            if container is None:
+                return HTMLResponse("Контейнер не найден", status_code=404)
+            try:
+                with db.operation(conn):
+                    events.append(
+                        conn,
+                        container["id"],
+                        kind,
+                        occurred_at,
+                        user["id"],
+                        data,
+                        reason=reason,
+                        request_key=request_key,
+                    )
+            except events.KeyConflictError as exc:
+                return HTMLResponse(str(exc), status_code=409)
+            except events.EventError as exc:
+                return render_card(request, user, number, error=str(exc))
+        finally:
+            conn.close()
+        return RedirectResponse(
+            f"/containers/{iso.normalize(number)}?ok={kind}", status_code=303
+        )
+
+    @app.post("/containers/{number}/rent", response_class=HTMLResponse)
+    async def container_rent(request: Request, number: str):
+        user = current_user(request)
+        if user is None:
+            return login_redirect()
+        if require_role(user, "manager"):
+            return HTMLResponse("Доступ запрещён", status_code=403)
+        form = await request.form()
+        if not auth.check_csrf(user, form.get("csrf")):
+            return HTMLResponse("Неверный CSRF-токен", status_code=403)
+        action = str(form.get("action", ""))
+        if action not in ("issue", "return"):
+            return HTMLResponse("Неизвестная операция аренды", status_code=400)
+        try:
+            occurred_at = msk_to_utc(str(form.get("occurred_at", "")))
+        except ValueError:
+            return render_card(request, user, number, error="Неверное время события")
+        try:
+            if action == "issue":
+                kind = "ISSUED"
+                try:
+                    free_days = int(str(form.get("free_days", "")))
+                except ValueError:
+                    raise events.EventError("бесплатные дни: нужно целое число")
+                data = {
+                    "tenant": str(form.get("tenant", "")),
+                    "rate_kop": parse_rate_kop(str(form.get("rate", ""))),
+                    "free_days": free_days,
+                }
+            else:
+                kind = "RETURNED"
+                data = {
+                    "location": str(form.get("location", "")),
+                    "load": str(form.get("load", "")),
+                }
+        except events.EventError as exc:
+            return render_card(request, user, number, error=str(exc))
         reason = str(form.get("reason", "")).strip() or None
         request_key = str(form.get("request_key", "")).strip() or None
         conn = db.connect(cfg["db_path"])

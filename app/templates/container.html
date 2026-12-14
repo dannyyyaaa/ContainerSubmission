@@ -85,6 +85,44 @@
       </form>
     </section>
     {% endif %}
+    {% if user["role"] == "manager" %}
+    <section>
+      <h2>Аренда</h2>
+      <form action="/containers/{{ container["number"] }}/rent" method="post" class="event-form">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <input type="hidden" name="request_key" value="{{ rent_keys["issue"] }}">
+        <input type="hidden" name="action" value="issue">
+        <label>Время выдачи (Москва)
+          <input type="datetime-local" name="occurred_at" required>
+        </label>
+        <label>Арендатор <input type="text" name="tenant" required placeholder="ООО «Демо»"></label>
+        <label>Ставка, руб./сутки <input type="text" name="rate" required placeholder="1500.00"></label>
+        <label>Бесплатных дней <input type="number" name="free_days" min="0" step="1" value="0" required></label>
+        <label>Причина <input type="text" name="reason"></label>
+        <button type="submit">Выдать (ISSUED)</button>
+      </form>
+      <form action="/containers/{{ container["number"] }}/rent" method="post" class="event-form">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <input type="hidden" name="request_key" value="{{ rent_keys["return"] }}">
+        <input type="hidden" name="action" value="return">
+        <label>Время возврата (Москва)
+          <input type="datetime-local" name="occurred_at" required>
+        </label>
+        <label>Терминал <input type="text" name="location" required></label>
+        <label>Загрузка
+          <select name="load"><option value="empty">порожний</option><option value="laden">гружёный</option></select>
+        </label>
+        <label>Причина <input type="text" name="reason"></label>
+        <button type="submit">Вернуть (RETURNED)</button>
+      </form>
+    </section>
+    {% endif %}
+    {% if returned %}
+    <section>
+      <h2>Осмотр</h2>
+      <p><a href="/containers/{{ container["number"] }}/inspection">Перейти к осмотру</a></p>
+    </section>
+    {% endif %}
     <section>
       <h2>История</h2>
       {% if history %}
