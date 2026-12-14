@@ -1,0 +1,261 @@
+"""Задача 14: ремонт из осмотра — старт, завершение, сумма и связи."""
+import io
+import re
+import sqlite3
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+from PIL import Image
+
+from app.main import create_app
+from tools.accounts import create_accounts
+
+ROOT = Path(__file__).resolve().parents[1]
+NUMBER = "CSQU3054383"
+
+
+@pytest.fixture(scope="module", autouse=True)
+def fixtures_ready():
+    subprocess.run([sys.executable, str(ROOT / "tools" / "sample.py")], check=True)
+
+
+def login(client, role, password):
+    client.post(
+        "/login",
+        data={"login": role, "password": password},
+        follow_redirects=False,
+    )
+    html = client.get("/").text
+    marker = 'name="csrf" value="'
+    return html.split(marker, 1)[1].split('"', 1)[0]
+
+
+def jpeg_bytes():
+    buf = io.BytesIO()
+    Image.new("RGB", (64, 48), (200, 30, 30)).save(buf, format="JPEG")
+    return buf.getvalue()
+
+
+def setup_damaged(tmp_path, key="t14"):
+    """Парк: прибытие, выдача, возврат, осмотр с дефектом и фото."""
+    app = create_app({"env": "test", "data_dir": tmp_path / "data"})
+    passwords = create_accounts(app.state.config["db_path"])
+    dispatcher = TestClient(app)
+    csrf_d = login(dispatcher, "dispatcher", passwords["dispatcher"])
+    data = (ROOT / "fixtures" / "demo.xlsx").read_bytes()
+    html = dispatcher.post(
+        "/imports/preview",
+        data={"csrf": csrf_d},
+        files={"file": ("demo.xlsx", data, "application/octet-stream")},
+    ).text
+    import_id = int(re.search(r"импорта №(\d+)", html).group(1))
+    dispatcher.post(f"/imports/{import_id}/confirm", data={"csrf": csrf_d})
+    dispatcher.post(
+        f"/containers/{NUMBER}/events",
+        data={
+            "kind": "ARRIVED",
+            "occurred_at": "2026-12-01T08:00",
+            "csrf": csrf_d,
+            "request_key": f"{key}-arrived",
+            "location": "Терминал Север",
+            "load": "empty",
+            "condition": "ok",
+        },
+    )
+    manager = TestClient(app)
+    csrf_m = login(manager, "manager", passwords["manager"])
+    for action, at, extra in (
+        ("issue", "2026-12-01T09:00",
+         {"tenant": "ООО «Демо»", "rate": "1500.00", "free_days": "2"}),
+        ("return", "2026-12-05T10:00",
+         {"location": "Терминал Север", "load": "empty"}),
+    ):
+        payload = {
+            "action": action,
+            "occurred_at": at,
+            "csrf": csrf_m,
+            "request_key": f"{key}-{action}",
+        }
+        payload.update(extra)
+        response = manager.post(
+            f"/containers/{NUMBER}/rent", data=payload, follow_redirects=False
+        )
+        assert response.status_code == 303, response.text
+    terminal = TestClient(app)
+    csrf_t = login(terminal, "terminal", passwords["terminal"])
+    response = terminal.post(
+        f"/containers/{NUMBER}/inspection",
+        data={
+            "csrf": csrf_t,
+            "request_key": f"{key}-insp",
+            "occurred_at": "2026-12-05T10:10",
+            "description": "вмятина двери",
+            "damaged": "on",
+        },
+        files={"photo": ("defect.jpg", jpeg_bytes(), "image/jpeg")},
+        follow_redirects=False,
+    )
+    assert response.status_code == 303, response.text
+    return app, passwords, terminal, csrf_t
+
+
+def post_repair(client, csrf, action, key, at, **extra):
+    data = {
+        "action": action,
+        "occurred_at": at,
+        "csrf": csrf,
+        "request_key": key,
+    }
+    data.update(extra)
+    return client.post(
+        f"/containers/{NUMBER}/repair", data=data, follow_redirects=False
+    )
+
+
+def db_rows(app, sql, params=()):
+    conn = sqlite3.connect(str(app.state.config["db_path"]))
+    conn.row_factory = sqlite3.Row
+    rows = conn.execute(sql, params).fetchall()
+    conn.close()
+    return rows
+
+
+def start_ok(client, csrf, key="t14-start"):
+    response = post_repair(
+        client, csrf, "start", key, "2026-12-05T10:20",
+        contractor="ДемоСервис",
+    )
+    assert response.status_code == 303, response.text
+    return response
+
+
+def test_repair_flow_links_and_320000(tmp_path):
+    """Старт виден в карточке, завершение 3200 руб. = 320000 коп., связи в repairs."""
+    app, passwords, client, csrf = setup_damaged(tmp_path)
+    start_ok(client, csrf)
+    html = client.get(f"/containers/{NUMBER}").text
+    assert "в ремонте" in html
+    assert "ДемоСервис" in html
+    assert "ремонт открыт" in html
+    finish = post_repair(
+        client, csrf, "finish", "t14-fin", "2026-12-05T11:00", cost="3200.00"
+    )
+    assert finish.status_code == 303, finish.text
+    html = client.get(f"/containers/{NUMBER}").text
+    assert "3200,00" in html
+    assert "исправен" in html
+    assert "простой" in html
+    repairs = db_rows(app, "SELECT * FROM repairs")
+    assert len(repairs) == 1
+    row = dict(repairs[0])
+    assert row["cost_kop"] == 320000
+    assert row["finish_event_id"] is not None
+    # оба события связаны с одним ремонтом, осмотром и контейнером
+    start_ev = db_rows(app, "SELECT * FROM events WHERE id = ?",
+                       (row["start_event_id"],))[0]
+    finish_ev = db_rows(app, "SELECT * FROM events WHERE id = ?",
+                        (row["finish_event_id"],))[0]
+    assert start_ev["kind"] == "REPAIR_STARTED"
+    assert finish_ev["kind"] == "REPAIR_FINISHED"
+    assert start_ev["container_id"] == finish_ev["container_id"]
+    insp = db_rows(app, "SELECT * FROM inspections WHERE id = ?",
+                   (row["inspection_id"],))[0]
+    assert insp["description"] == "вмятина двери"
+    assert insp["event_id"] != row["start_event_id"]
+
+
+def test_double_start_rejected(tmp_path):
+    """Второй старт при открытом ремонте отклонён без дублей."""
+    app, passwords, client, csrf = setup_damaged(tmp_path)
+    start_ok(client, csrf)
+    again = post_repair(
+        client, csrf, "start", "t14-start2", "2026-12-05T10:30",
+        contractor="Другой",
+    )
+    assert again.status_code == 200
+    assert "ремонт уже открыт" in again.text
+    assert len(db_rows(app, "SELECT * FROM repairs")) == 1
+    assert len(db_rows(
+        app, "SELECT * FROM events WHERE kind = 'REPAIR_STARTED'")) == 1
+
+
+def test_repeat_finish_and_replay(tmp_path):
+    """Повторное закрытие отклонено, replay тем же ключом не создаёт дубль."""
+    app, passwords, client, csrf = setup_damaged(tmp_path)
+    start_ok(client, csrf)
+    first = post_repair(
+        client, csrf, "finish", "t14-rep", "2026-12-05T11:00", cost="3200.00"
+    )
+    assert first.status_code == 303
+    second = post_repair(
+        client, csrf, "finish", "t14-rep2", "2026-12-05T11:10", cost="100.00"
+    )
+    assert second.status_code == 200
+    assert "нет открытого ремонта" in second.text
+    replay = post_repair(
+        client, csrf, "finish", "t14-rep", "2026-12-05T11:00", cost="3200.00"
+    )
+    assert replay.status_code == 303
+    assert len(db_rows(
+        app, "SELECT * FROM events WHERE kind = 'REPAIR_FINISHED'")) == 1
+    assert db_rows(app, "SELECT cost_kop FROM repairs")[0]["cost_kop"] == 320000
+
+
+def test_negative_cost_rejected(tmp_path):
+    """Отрицательная цена отклоняется, ремонт остаётся открытым."""
+    app, passwords, client, csrf = setup_damaged(tmp_path)
+    start_ok(client, csrf)
+    bad = post_repair(
+        client, csrf, "finish", "t14-neg", "2026-12-05T11:00", cost="-100"
+    )
+    assert bad.status_code == 200
+    assert "отрицательн" in bad.text
+    assert db_rows(
+        app, "SELECT * FROM events WHERE kind = 'REPAIR_FINISHED'") == []
+    assert db_rows(app, "SELECT finish_event_id FROM repairs")[0][0] is None
+
+
+def test_issue_forbidden_during_open_repair(tmp_path):
+    """Выдача запрещена до завершения ремонта, после завершения разрешена."""
+    app, passwords, client, csrf = setup_damaged(tmp_path)
+    start_ok(client, csrf)
+    manager = TestClient(app)
+    csrf_m = login(manager, "manager", passwords["manager"])
+    denied = manager.post(
+        f"/containers/{NUMBER}/rent",
+        data={
+            "action": "issue",
+            "occurred_at": "2026-12-05T10:40",
+            "csrf": csrf_m,
+            "request_key": "t14-try-issue",
+            "tenant": "ООО «Демо»",
+            "rate": "1500.00",
+            "free_days": "0",
+        },
+    )
+    assert denied.status_code == 200
+    assert "выдача" in denied.text and "запрещена" in denied.text
+    assert db_rows(
+        app, "SELECT * FROM events WHERE kind = 'ISSUED' AND occurred_at > ?",
+        ("2026-12-05T00:00:00Z",)) == []
+    finish = post_repair(
+        client, csrf, "finish", "t14-fin2", "2026-12-05T11:00", cost="3200.00"
+    )
+    assert finish.status_code == 303
+    allowed = manager.post(
+        f"/containers/{NUMBER}/rent",
+        data={
+            "action": "issue",
+            "occurred_at": "2026-12-05T12:00",
+            "csrf": csrf_m,
+            "request_key": "t14-issue2",
+            "tenant": "ООО «Демо»",
+            "rate": "1500.00",
+            "free_days": "0",
+        },
+        follow_redirects=False,
+    )
+    assert allowed.status_code == 303, allowed.text

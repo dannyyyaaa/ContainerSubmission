@@ -117,6 +117,48 @@
       </form>
     </section>
     {% endif %}
+    {% if user["role"] == "terminal" %}
+    <section>
+      <h2>Ремонт</h2>
+      <form action="/containers/{{ container["number"] }}/repair" method="post" class="event-form">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <input type="hidden" name="request_key" value="{{ repair_keys["start"] }}">
+        <input type="hidden" name="action" value="start">
+        <label>Время начала (Москва)
+          <input type="datetime-local" name="occurred_at" required>
+        </label>
+        <label>Подрядчик <input type="text" name="contractor" required placeholder="ДемоСервис"></label>
+        <label>Причина <input type="text" name="reason"></label>
+        <button type="submit">Начать ремонт (REPAIR_STARTED)</button>
+      </form>
+      <form action="/containers/{{ container["number"] }}/repair" method="post" class="event-form">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <input type="hidden" name="request_key" value="{{ repair_keys["finish"] }}">
+        <input type="hidden" name="action" value="finish">
+        <label>Время завершения (Москва)
+          <input type="datetime-local" name="occurred_at" required>
+        </label>
+        <label>Стоимость, руб. <input type="text" name="cost" required placeholder="3200.00"></label>
+        <label>Причина <input type="text" name="reason"></label>
+        <button type="submit">Завершить ремонт (REPAIR_FINISHED)</button>
+      </form>
+    </section>
+    {% endif %}
+    {% if repairs_list %}
+    <section>
+      <h2>Ремонты</h2>
+      {% for r in repairs_list %}
+      <p class="repair">
+        Подрядчик {{ r["contractor"] }}, начат {{ r["started_at"] }}:
+        {% if r["cost"] %}
+        завершён {{ r["finished_at"] }}, сумма <strong>{{ r["cost"] }} руб.</strong>, исправен
+        {% else %}
+        <strong>ремонт открыт</strong>
+        {% endif %}
+      </p>
+      {% endfor %}
+    </section>
+    {% endif %}
     {% if returned %}
     <section>
       <h2>Осмотр</h2>

@@ -10,7 +10,7 @@ from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import auth, billing, db, events, imports, iso, photos
+from . import auth, billing, db, events, imports, iso, photos, repairs
 
 BASE_DIR = Path(__file__).resolve().parent
 
@@ -254,6 +254,7 @@ def create_app(config: dict | None = None) -> FastAPI:
                 (container["id"],),
             ).fetchall()
             charge_rows = billing.charges_for(conn, container["id"])
+            repair_rows = repairs.repairs_for(conn, container["id"])
         finally:
             conn.close()
         evts = [events.Event.from_row(r) for r in ev_rows]
@@ -285,6 +286,17 @@ def create_app(config: dict | None = None) -> FastAPI:
             }
             for c in charge_rows
         ]
+        repairs_list = [
+            {
+                "contractor": r["contractor"],
+                "started_at": to_msk(r["started_at"]),
+                "finished_at": to_msk(r["finished_at"]) if r["finished_at"] else None,
+                "cost": billing.format_rub(r["cost_kop"])
+                if r["cost_kop"] is not None
+                else None,
+            }
+            for r in repair_rows
+        ]
         return templates.TemplateResponse(
             request,
             "container.html",
@@ -305,6 +317,11 @@ def create_app(config: dict | None = None) -> FastAPI:
                 "rent_keys": {
                     action: secrets.token_urlsafe(16)
                     for action in ("issue", "return")
+                },
+                "repairs_list": repairs_list,
+                "repair_keys": {
+                    action: secrets.token_urlsafe(16)
+                    for action in ("start", "finish")
                 },
             },
         )
@@ -447,6 +464,76 @@ def create_app(config: dict | None = None) -> FastAPI:
             conn.close()
         return RedirectResponse(
             f"/containers/{iso.normalize(number)}?ok={kind}", status_code=303
+        )
+
+    @app.post("/containers/{number}/repair", response_class=HTMLResponse)
+    async def container_repair(request: Request, number: str):
+        user = current_user(request)
+        if user is None:
+            return login_redirect()
+        if require_role(user, "terminal"):
+            return HTMLResponse("Доступ запрещён", status_code=403)
+        form = await request.form()
+        if not auth.check_csrf(user, form.get("csrf")):
+            return HTMLResponse("Неверный CSRF-токен", status_code=403)
+        action = str(form.get("action", ""))
+        if action not in ("start", "finish"):
+            return HTMLResponse("Неизвестная операция ремонта", status_code=400)
+        try:
+            occurred_at = msk_to_utc(str(form.get("occurred_at", "")))
+        except ValueError:
+            return render_card(request, user, number, error="Неверное время события")
+        try:
+            cost_kop = None
+            contractor = None
+            if action == "start":
+                contractor = str(form.get("contractor", "")).strip()
+                if not contractor:
+                    raise events.EventError("нужен подрядчик")
+            else:
+                cost_kop = repairs.parse_cost_kop(str(form.get("cost", "")))
+        except events.EventError as exc:
+            return render_card(request, user, number, error=str(exc))
+        reason = str(form.get("reason", "")).strip() or None
+        request_key = str(form.get("request_key", "")).strip() or None
+        conn = db.connect(cfg["db_path"])
+        try:
+            container = conn.execute(
+                "SELECT id FROM containers WHERE number = ?",
+                (iso.normalize(number),),
+            ).fetchone()
+            if container is None:
+                return HTMLResponse("Контейнер не найден", status_code=404)
+            try:
+                with db.operation(conn):
+                    if action == "start":
+                        repairs.start_repair(
+                            conn,
+                            container["id"],
+                            occurred_at,
+                            user["id"],
+                            contractor,
+                            reason=reason,
+                            request_key=request_key,
+                        )
+                    else:
+                        repairs.finish_repair(
+                            conn,
+                            container["id"],
+                            occurred_at,
+                            user["id"],
+                            cost_kop,
+                            reason=reason,
+                            request_key=request_key,
+                        )
+            except events.KeyConflictError as exc:
+                return HTMLResponse(str(exc), status_code=409)
+            except events.EventError as exc:
+                return render_card(request, user, number, error=str(exc))
+        finally:
+            conn.close()
+        return RedirectResponse(
+            f"/containers/{iso.normalize(number)}?ok=REPAIR", status_code=303
         )
 
     def render_inspection(request, user, number, error=None):
