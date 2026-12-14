@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Осмотр {{ container["number"] }} — Где мой контейнер?</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header>
+    <h1>Осмотр контейнера {{ container["number"] }}</h1>
+    <nav>
+      <a href="/">Доска</a>
+      <a href="/containers/{{ container["number"] }}">Карточка</a>
+    </nav>
+    <form action="/logout" method="post">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <span>{{ user["login"] }}</span>
+      <button type="submit">Выйти</button>
+    </form>
+  </header>
+  <main>
+    {% if error %}
+    <p class="error">Ошибка: {{ error }}</p>
+    {% endif %}
+    {% if user["role"] == "terminal" %}
+    <section>
+      <h2>Новый осмотр</h2>
+      <form action="/containers/{{ container["number"] }}/inspection" method="post"
+            enctype="multipart/form-data" class="event-form">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <input type="hidden" name="request_key" value="{{ request_key }}">
+        <label>Время осмотра (Москва)
+          <input type="datetime-local" name="occurred_at" required>
+        </label>
+        <label>Описание дефекта
+          <input type="text" name="description" required placeholder="вмятина двери">
+        </label>
+        <label>Есть повреждение
+          <input type="checkbox" name="damaged" value="on">
+        </label>
+        <label>Фото дефекта (JPEG или PNG, до 5 МБ)
+          <input type="file" name="photo" accept="image/*" capture="environment">
+        </label>
+        <label>Причина <input type="text" name="reason"></label>
+        <button type="submit">Записать осмотр (INSPECTED)</button>
+      </form>
+    </section>
+    {% endif %}
+    <section>
+      <h2>Проведённые осмотры</h2>
+      {% if inspections %}
+      <ul>
+        {% for item in inspections %}
+        <li>
+          {{ item["at"] }} — {{ item["description"] }}
+          {% if item["damaged"] %}(повреждён){% endif %}
+          {% if item["photo_key"] %}
+          <a href="/photos/{{ item["photo_key"] }}">фото</a>
+          {% endif %}
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p>Осмотров пока нет.</p>
+      {% endif %}
+    </section>
+  </main>
+</body>
+</html>

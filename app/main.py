@@ -6,11 +6,11 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 from fastapi import FastAPI, File, Form, Request, UploadFile
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import auth, billing, db, events, imports, iso
+from . import auth, billing, db, events, imports, iso, photos
 
 BASE_DIR = Path(__file__).resolve().parent
 
@@ -73,6 +73,7 @@ def create_app(config: dict | None = None) -> FastAPI:
     cfg["data_dir"] = Path(cfg["data_dir"])
     cfg["data_dir"].mkdir(parents=True, exist_ok=True)
     cfg["db_path"] = Path(cfg.get("db_path", cfg["data_dir"] / "demo.db"))
+    cfg["photos_dir"] = Path(cfg.get("photos_dir", cfg["data_dir"] / "photos"))
     db.init_db(cfg["db_path"])
 
     app = FastAPI(title="Где мой контейнер?")
@@ -447,6 +448,167 @@ def create_app(config: dict | None = None) -> FastAPI:
         return RedirectResponse(
             f"/containers/{iso.normalize(number)}?ok={kind}", status_code=303
         )
+
+    def render_inspection(request, user, number, error=None):
+        conn = db.connect(cfg["db_path"])
+        try:
+            container = conn.execute(
+                "SELECT id, number, type FROM containers WHERE number = ?",
+                (iso.normalize(number),),
+            ).fetchone()
+            if container is None:
+                return HTMLResponse("Контейнер не найден", status_code=404)
+            rows = conn.execute(
+                "SELECT i.description, i.photo_key, e.occurred_at,"
+                " json_extract(e.payload_json, '$.damaged') AS damaged"
+                " FROM inspections i JOIN events e ON e.id = i.event_id"
+                " WHERE e.container_id = ? ORDER BY e.occurred_at, e.id",
+                (container["id"],),
+            ).fetchall()
+        finally:
+            conn.close()
+        items = [
+            {
+                "at": to_msk(r["occurred_at"]),
+                "description": r["description"],
+                "photo_key": r["photo_key"],
+                "damaged": bool(r["damaged"]),
+            }
+            for r in rows
+        ]
+        return templates.TemplateResponse(
+            request,
+            "inspection.html",
+            {
+                "user": user,
+                "csrf": user["csrf"],
+                "container": container,
+                "inspections": items,
+                "error": error,
+                "request_key": secrets.token_urlsafe(16),
+            },
+        )
+
+    @app.get("/containers/{number}/inspection", response_class=HTMLResponse)
+    def inspection_form(request: Request, number: str):
+        user = current_user(request)
+        if user is None:
+            return login_redirect()
+        if require_role(user, "terminal", "dispatcher"):
+            return HTMLResponse("Доступ запрещён", status_code=403)
+        return render_inspection(request, user, number)
+
+    @app.post("/containers/{number}/inspection", response_class=HTMLResponse)
+    async def inspection_post(request: Request, number: str):
+        user = current_user(request)
+        if user is None:
+            return login_redirect()
+        if require_role(user, "terminal"):
+            return HTMLResponse("Доступ запрещён", status_code=403)
+        form = await request.form()
+        if not auth.check_csrf(user, form.get("csrf")):
+            return HTMLResponse("Неверный CSRF-токен", status_code=403)
+        try:
+            occurred_at = msk_to_utc(str(form.get("occurred_at", "")))
+        except ValueError:
+            return render_inspection(
+                request, user, number, error="Неверное время события"
+            )
+        description = str(form.get("description", "")).strip()
+        damaged = str(form.get("damaged", "")) in ("on", "true", "1")
+        photo = form.get("photo")
+        has_photo = hasattr(photo, "filename") and bool(photo.filename)
+        if not description:
+            return render_inspection(
+                request, user, number, error="нужно описание дефекта"
+            )
+        if damaged and not has_photo:
+            return render_inspection(
+                request, user, number, error="к дефекту нужно приложить фото"
+            )
+        stored_key = None
+        digest = None
+        if has_photo:
+            try:
+                photos.check_declared_type(photo.content_type, photo.filename)
+            except photos.PhotoError as exc:
+                return render_inspection(request, user, number, error=str(exc))
+            raw = await photo.read(photos.MAX_BYTES + 1)
+            try:
+                stored_key, digest = photos.store_photo(
+                    raw, cfg["photos_dir"], photo.filename
+                )
+            except photos.PhotoError as exc:
+                return render_inspection(request, user, number, error=str(exc))
+        reason = str(form.get("reason", "")).strip() or None
+        request_key = str(form.get("request_key", "")).strip() or None
+        conn = db.connect(cfg["db_path"])
+        try:
+            container = conn.execute(
+                "SELECT id FROM containers WHERE number = ?",
+                (iso.normalize(number),),
+            ).fetchone()
+            if container is None:
+                photos.drop_photo(cfg["photos_dir"], stored_key)
+                return HTMLResponse("Контейнер не найден", status_code=404)
+            try:
+                with db.operation(conn):
+                    saved = events.append(
+                        conn,
+                        container["id"],
+                        "INSPECTED",
+                        occurred_at,
+                        user["id"],
+                        {"description": description, "damaged": damaged},
+                        reason=reason,
+                        request_key=request_key,
+                    )
+                    if stored_key is not None:
+                        linked = conn.execute(
+                            "SELECT id FROM inspections WHERE event_id = ?",
+                            (saved.id,),
+                        ).fetchone()
+                        if linked is None:
+                            conn.execute(
+                                "INSERT INTO inspections"
+                                " (event_id, description, photo_key, sha256)"
+                                " VALUES (?, ?, ?, ?)",
+                                (saved.id, description, stored_key, digest),
+                            )
+                            stored_key = None
+            except events.KeyConflictError as exc:
+                photos.drop_photo(cfg["photos_dir"], stored_key)
+                return HTMLResponse(str(exc), status_code=409)
+            except events.EventError as exc:
+                photos.drop_photo(cfg["photos_dir"], stored_key)
+                return render_inspection(request, user, number, error=str(exc))
+        finally:
+            conn.close()
+        photos.drop_photo(cfg["photos_dir"], stored_key)
+        return RedirectResponse(
+            f"/containers/{iso.normalize(number)}?ok=INSPECTED", status_code=303
+        )
+
+    @app.get("/photos/{key}")
+    def photo_file(request: Request, key: str):
+        user = current_user(request)
+        if user is None:
+            return login_redirect()
+        if require_role(user, "terminal", "dispatcher"):
+            return HTMLResponse("Доступ запрещён", status_code=403)
+        if not photos.KEY_RE.match(key):
+            return HTMLResponse("Фото не найдено", status_code=404)
+        conn = db.connect(cfg["db_path"])
+        try:
+            row = conn.execute(
+                "SELECT id FROM inspections WHERE photo_key = ?", (key,)
+            ).fetchone()
+        finally:
+            conn.close()
+        path = cfg["photos_dir"] / key
+        if row is None or not path.is_file():
+            return HTMLResponse("Фото не найдено", status_code=404)
+        return FileResponse(path, media_type="image/jpeg")
 
     @app.get("/import", response_class=HTMLResponse)
     def import_page(request: Request):
