@@ -1,12 +1,13 @@
 import os
+import sqlite3
 from pathlib import Path
 
-from fastapi import FastAPI, Request
-from fastapi.responses import HTMLResponse
+from fastapi import FastAPI, Form, Request
+from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import db
+from . import auth, db
 
 BASE_DIR = Path(__file__).resolve().parent
 
@@ -29,14 +30,96 @@ def create_app(config: dict | None = None) -> FastAPI:
 
     app.mount("/static", StaticFiles(directory=str(BASE_DIR / "static")), name="static")
 
+    def current_user(request: Request):
+        token = request.cookies.get(auth.SESSION_COOKIE)
+        if not token:
+            return None
+        conn = db.connect(cfg["db_path"])
+        try:
+            return auth.get_session_user(conn, token)
+        finally:
+            conn.close()
+
+    def login_redirect() -> RedirectResponse:
+        return RedirectResponse("/login", status_code=303)
+
+    def require_role(user, *roles: str):
+        if user is None or user["role"] not in roles:
+            return True
+        return False
+
     @app.get("/health")
     def health():
         return {"ok": True}
 
+    @app.get("/login", response_class=HTMLResponse)
+    def login_form(request: Request, error: str | None = None):
+        return templates.TemplateResponse(
+            request, "login.html", {"error": error}
+        )
+
+    @app.post("/login")
+    def login(request: Request, login: str = Form(...), password: str = Form(...)):
+        conn = db.connect(cfg["db_path"])
+        try:
+            row = conn.execute(
+                "SELECT id, password_hash FROM users WHERE login = ?", (login,)
+            ).fetchone()
+            if row is None or not auth.verify_password(password, row["password_hash"]):
+                return templates.TemplateResponse(
+                    request,
+                    "login.html",
+                    {"error": "Неверный логин или пароль"},
+                    status_code=403,
+                )
+            with db.operation(conn):
+                token, _csrf = auth.create_session(conn, row["id"])
+        finally:
+            conn.close()
+        response = RedirectResponse("/", status_code=303)
+        response.set_cookie(
+            auth.SESSION_COOKIE, token, httponly=True, samesite="lax"
+        )
+        return response
+
+    @app.post("/logout")
+    async def logout(request: Request):
+        user = current_user(request)
+        if user is None:
+            return login_redirect()
+        form = await request.form()
+        if not auth.check_csrf(user, form.get("csrf")):
+            return HTMLResponse("Неверный CSRF-токен", status_code=403)
+        conn = db.connect(cfg["db_path"])
+        try:
+            with db.operation(conn):
+                auth.delete_session(conn, user["session_id"])
+        finally:
+            conn.close()
+        response = RedirectResponse("/login", status_code=303)
+        response.delete_cookie(auth.SESSION_COOKIE)
+        return response
+
     @app.get("/", response_class=HTMLResponse)
     def index(request: Request):
+        user = current_user(request)
+        if user is None:
+            return login_redirect()
         return templates.TemplateResponse(
-            request, "index.html", {"containers": []}
+            request,
+            "index.html",
+            {"containers": [], "user": user, "csrf": user["csrf"]},
+        )
+
+    @app.get("/import", response_class=HTMLResponse)
+    def import_page(request: Request):
+        user = current_user(request)
+        if user is None:
+            return login_redirect()
+        if require_role(user, "dispatcher"):
+            return HTMLResponse("Доступ запрещён", status_code=403)
+        return templates.TemplateResponse(
+            request, "import.html", {"user": user, "csrf": user["csrf"]}
         )
 
     return app

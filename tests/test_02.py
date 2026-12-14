@@ -1,11 +1,15 @@
 from fastapi.testclient import TestClient
 
 from app.main import create_app
+from tools.accounts import create_accounts
 
 
-def make_client(tmp_path):
+def make_client(tmp_path, role="dispatcher"):
     app = create_app({"env": "test", "data_dir": tmp_path / "data"})
-    return TestClient(app)
+    passwords = create_accounts(app.state.config["db_path"])
+    client = TestClient(app)
+    client.post("/login", data={"login": role, "password": passwords[role]})
+    return client
 
 
 def test_index_elements(tmp_path):

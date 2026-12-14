@@ -11,8 +11,15 @@
     <h1>Где мой контейнер?</h1>
     <nav>
       <a href="/">Поиск</a>
+      {% if user["role"] == "dispatcher" %}
       <a href="/import">Импорт реестра</a>
+      {% endif %}
     </nav>
+    <form action="/logout" method="post">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <span>{{ user["login"] }}</span>
+      <button type="submit">Выйти</button>
+    </form>
   </header>
   <main>
     <form action="/" method="get">
