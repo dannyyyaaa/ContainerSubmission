@@ -1,0 +1,12 @@
+.venv/
+.env*
+var/
+private/
+*.db*
+*.sqlite*
+*.xlsx
+*.jpg
+*.png
+*.zip
+__pycache__/
+.pytest_cache/
