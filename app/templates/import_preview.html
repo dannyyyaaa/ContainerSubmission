@@ -17,6 +17,9 @@
   <main>
     {% if confirmed %}
     <p>Пакет подтверждён.{% if created is not none %} Создано карточек: {{ created }}.{% endif %}</p>
+    {% elif profile == "book" %}
+    <p>Строк: {{ rows|length }}. Книга клиента даёт только кандидатов в реестр:
+    события и начисления не создаются.</p>
     {% else %}
     <p>Строк: {{ rows|length }}. Карточки будут созданы после подтверждения.</p>
     <form action="/imports/{{ import_id }}/confirm" method="post">

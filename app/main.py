@@ -841,7 +841,10 @@ def create_app(config: dict | None = None) -> FastAPI:
 
     @app.post("/imports/preview", response_class=HTMLResponse)
     async def imports_preview(
-        request: Request, csrf: str = Form(...), file: UploadFile = File(...)
+        request: Request,
+        csrf: str = Form(...),
+        profile: str = Form("registry"),
+        file: UploadFile = File(...),
     ):
         user = current_user(request)
         if user is None:
@@ -850,19 +853,26 @@ def create_app(config: dict | None = None) -> FastAPI:
             return HTMLResponse("Доступ запрещён", status_code=403)
         if not auth.check_csrf(user, csrf):
             return HTMLResponse("Неверный CSRF-токен", status_code=403)
+        if profile not in (imports.PROFILE_REGISTRY, imports.PROFILE_BOOK):
+            return HTMLResponse("Неизвестный профиль импорта", status_code=400)
         if not (file.filename or "").lower().endswith(".xlsx"):
             return HTMLResponse(
                 "Принимаются только файлы XLSX", status_code=400
             )
         data = await file.read(imports.MAX_FILE_BYTES + 1)
         try:
-            rows = imports.parse_registry(data)
+            if profile == imports.PROFILE_BOOK:
+                rows = imports.parse_book(data)
+            else:
+                rows = imports.parse_registry(data)
         except imports.ImportError400 as exc:
             return HTMLResponse(f"Файл отклонён: {exc}", status_code=400)
         conn = db.connect(cfg["db_path"])
         try:
             with db.operation(conn):
-                import_id = imports.save_import(conn, data, rows, user["id"])
+                import_id = imports.save_import(
+                    conn, data, rows, user["id"], profile=profile
+                )
         finally:
             conn.close()
         return RedirectResponse(f"/imports/{import_id}", status_code=303)
@@ -877,7 +887,7 @@ def create_app(config: dict | None = None) -> FastAPI:
         conn = db.connect(cfg["db_path"])
         try:
             imp = conn.execute(
-                "SELECT state FROM imports WHERE id = ?", (import_id,)
+                "SELECT state, profile FROM imports WHERE id = ?", (import_id,)
             ).fetchone()
             if imp is None:
                 return HTMLResponse("Пакет не найден", status_code=404)
@@ -892,6 +902,7 @@ def create_app(config: dict | None = None) -> FastAPI:
                 "csrf": user["csrf"],
                 "import_id": import_id,
                 "rows": shown,
+                "profile": imp["profile"],
                 "confirmed": imp["state"] == "confirmed",
                 "created": created,
             },
@@ -911,8 +922,9 @@ def create_app(config: dict | None = None) -> FastAPI:
             try:
                 with db.operation(conn):
                     created = imports.confirm_import(conn, import_id, user["id"])
-            except imports.ImportError400:
-                return HTMLResponse("Пакет не найден", status_code=404)
+            except imports.ImportError400 as exc:
+                status = 404 if str(exc) == "Пакет не найден" else 400
+                return HTMLResponse(str(exc), status_code=status)
             except PermissionError:
                 return HTMLResponse("Пакет принадлежит другому пользователю", status_code=403)
         finally:

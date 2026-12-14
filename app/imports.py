@@ -1,10 +1,12 @@
-"""Предпросмотр импорта XLSX: профиль «Реестр» (A1 «Номер», B1 «Тип»)."""
+"""Предпросмотр импорта XLSX: профили «Реестр» (A1 «Номер», B1 «Тип»)
+и «Книга клиента» (шесть листов CONTRACT, только кандидаты)."""
 
 import hashlib
 import io
 import re
 import zipfile
 from dataclasses import dataclass
+from decimal import Decimal, InvalidOperation
 from typing import Optional
 
 from openpyxl import load_workbook
@@ -12,11 +14,13 @@ from openpyxl import load_workbook
 from . import auth, iso
 
 PROFILE_REGISTRY = "registry"
+PROFILE_BOOK = "book"
 
 MAX_FILE_BYTES = 5 * 1024 * 1024
 MAX_UNCOMPRESSED_BYTES = 50 * 1024 * 1024
 MAX_ROWS = 10000
 MAX_COLS = 10
+BOOK_MAX_COLS = 16
 PAGE_SIZE = 50
 
 REASONS = {
@@ -26,6 +30,29 @@ REASONS = {
     "CHECK_DIGIT": "Неверная контрольная цифра",
     "DUPLICATE": "Дубль, первое вхождение: {first}",
 }
+
+BOOK_REASONS = {
+    "REVIEW_NONSTANDARD": "Нестандартная строка, требуется проверка",
+    "REVIEW_TYPE": "Кириллица в типе, требуется проверка",
+    "REVIEW_PRICE": "Неоднозначная цена, требуется проверка",
+    "TYPE_CONFLICT": "Конфликт типов: {types}",
+    "SKIP": "Лист вне профиля книги клиента, пропущен целиком",
+}
+
+# Листы книги клиента → вид разбора (CONTRACT «Excel заказчика»).
+BOOK_SHEETS = {
+    "БПК Репозиция": "bpk",
+    "БИТ": "terminal",
+    "ЮКОНТ": "terminal",
+    "РОКОНОРД": "terminal",
+    "Сроки репозиции": "terms",
+    "Ремонты": "repairs",
+    "аренда из мск": "rent",
+    "спб": "rent",
+    "аренда из КЛД": "rent_kld",
+}
+
+_CYRILLIC = re.compile(r"[А-Яа-яЁё]")
 
 
 class ImportError400(Exception):
@@ -143,13 +170,200 @@ def parse_registry(data: bytes) -> list[PreviewRow]:
     return rows
 
 
-def save_import(conn, data: bytes, rows: list[PreviewRow], actor_id: int) -> int:
+def _text(value) -> str:
+    """Текст ячейки; формулы (значение начинается с '=') не читаются."""
+    if value is None:
+        return ""
+    text = str(value).strip()
+    if text.startswith("="):
+        return ""
+    return text
+
+
+def _ambiguous_price(text: str) -> bool:
+    """Цена неоднозначна, если это не одно десятичное число."""
+    if not text:
+        return False
+    try:
+        Decimal(text.replace(" ", "").replace(",", "."))
+    except InvalidOperation:
+        return True
+    return False
+
+
+def _book_candidate(sheet, row_no, raw, ctype, price, seen) -> PreviewRow:
+    """Кандидат в реестр из книги клиента. Заметки и комментарии не читаются
+    и не сохраняются: в результат попадают только номер, тип и коды причин."""
+    col = "A" if sheet == "Ремонты" else ("C" if sheet in ("БПК Репозиция", "Сроки репозиции") else "B")
+    coord = f"{sheet}!{col}{row_no}"
+    v = iso.validate(raw, registry=True)
+    if not v.ok:
+        return PreviewRow(
+            sheet, row_no, raw, v.normalized, ctype, "REVIEW",
+            BOOK_REASONS["REVIEW_NONSTANDARD"], v.expected_digit,
+        )
+    result = "OK"
+    reason = None
+    if ctype and _CYRILLIC.search(ctype):
+        result, reason = "REVIEW", BOOK_REASONS["REVIEW_TYPE"]
+    elif _ambiguous_price(price):
+        result, reason = "REVIEW", BOOK_REASONS["REVIEW_PRICE"]
+    if v.normalized in seen:
+        result = "DUPLICATE"
+        reason = REASONS["DUPLICATE"].format(first=seen[v.normalized])
+    else:
+        seen[v.normalized] = coord
+    return PreviewRow(sheet, row_no, raw, v.normalized, ctype, result, reason,
+                      v.expected_digit)
+
+
+def _mark_type_conflicts(rows: list[PreviewRow]) -> None:
+    """Один номер с разными типами на листах — конфликт, показать оба."""
+    types: dict[str, set] = {}
+    for r in rows:
+        if r.result in ("OK", "DUPLICATE") and r.ctype:
+            types.setdefault(r.normalized, set()).add(r.ctype)
+    conflicts = {n: t for n, t in types.items() if len(t) > 1}
+    for r in rows:
+        if r.normalized in conflicts and r.result in ("OK", "DUPLICATE"):
+            r.result = "TYPE_CONFLICT"
+            r.reason = BOOK_REASONS["TYPE_CONFLICT"].format(
+                types=", ".join(sorted(conflicts[r.normalized]))
+            )
+
+
+def _book_simple_sheet(ws, kind, rows, seen) -> None:
+    """Листы с шапкой в строке 1 и фиксированной колонкой номера."""
+    if kind == "terms":
+        head_col, num_col, type_col, price_col = 2, 2, None, None  # C
+    elif kind == "repairs":
+        head_col, num_col, type_col, price_col = 0, 0, None, 4  # A, E
+    else:  # terminal, rent, rent_kld
+        head_col, num_col, type_col, price_col = 1, 1, None, None  # B
+    if kind in ("rent", "rent_kld"):
+        type_col = 2  # C
+    for r_idx, row in enumerate(
+        ws.iter_rows(min_row=1, max_row=MAX_ROWS + 1, max_col=BOOK_MAX_COLS),
+        start=1,
+    ):
+        if r_idx > MAX_ROWS:
+            raise ImportError400(f"Лист «{ws.title}»: больше {MAX_ROWS} строк")
+        values = [c.value for c in row]
+
+        def cell(i):
+            return _text(values[i]) if len(values) > i else ""
+
+        if r_idx == 1:
+            ok = cell(head_col) == "Номер"
+            if kind in ("rent", "rent_kld"):
+                ok = ok and cell(2) == "Тип"
+            if not ok:
+                rows.append(PreviewRow(
+                    ws.title, 1, "", "", "", "SKIP",
+                    "Неверная шапка листа книги клиента", None,
+                ))
+                return
+            continue
+        raw = cell(num_col)
+        if not raw:
+            continue
+        rows.append(_book_candidate(
+            ws.title, r_idx, raw,
+            cell(type_col) if type_col is not None else "",
+            cell(price_col) if price_col is not None else "",
+            seen,
+        ))
+
+
+def _book_bpk_sheet(ws, rows, seen) -> None:
+    """«БПК Репозиция»: блоки с шапкой B=Тип размер, C=КТК, D=вес тары.
+
+    Повторная шапка возобновляет блок, одна пустая строка его не обрывает,
+    две подряд — завершают. Служебные подписи (номер пуст) пропускаются.
+    """
+    in_block = False
+    found_header = False
+    empties = 0
+    for r_idx, row in enumerate(
+        ws.iter_rows(min_row=1, max_row=MAX_ROWS + 1, max_col=BOOK_MAX_COLS),
+        start=1,
+    ):
+        if r_idx > MAX_ROWS:
+            raise ImportError400(f"Лист «{ws.title}»: больше {MAX_ROWS} строк")
+        values = [c.value for c in row]
+
+        def cell(i):
+            return _text(values[i]) if len(values) > i else ""
+
+        b, c, d = cell(1), cell(2), cell(3)
+        if b == "Тип размер" and c == "КТК" and d == "вес тары":
+            in_block = True
+            found_header = True
+            empties = 0
+            continue
+        if not in_block:
+            continue
+        if not c:
+            if not b:
+                empties += 1
+                if empties >= 2:
+                    in_block = False
+            # служебная подпись (тип есть, номер пуст) — пропуск без строки
+            continue
+        empties = 0
+        rows.append(_book_candidate(ws.title, r_idx, c, b, "", seen))
+    if not found_header:
+        rows.append(PreviewRow(
+            ws.title, 1, "", "", "", "SKIP",
+            "Неверная шапка листа книги клиента", None,
+        ))
+
+
+def parse_book(data: bytes) -> list[PreviewRow]:
+    """Потоковый разбор профиля «Книга клиента»: только кандидаты в реестр.
+
+    События, назначения и начисления не создаются. Тексты заметок,
+    комментариев и служебных подписей не попадают в результат.
+    """
+    check_archive(data)
+    try:
+        wb = load_workbook(
+            io.BytesIO(data), read_only=True, data_only=False, keep_links=False
+        )
+    except Exception as exc:
+        raise ImportError400(f"Не удалось прочитать XLSX: {type(exc).__name__}")
+    rows: list[PreviewRow] = []
+    seen: dict[str, str] = {}
+    sheets_found = 0
+    try:
+        for ws in wb.worksheets:
+            kind = BOOK_SHEETS.get(ws.title)
+            if kind is None:
+                rows.append(PreviewRow(
+                    ws.title, 1, "", "", "", "SKIP", BOOK_REASONS["SKIP"], None
+                ))
+                continue
+            sheets_found += 1
+            if kind == "bpk":
+                _book_bpk_sheet(ws, rows, seen)
+            else:
+                _book_simple_sheet(ws, kind, rows, seen)
+    finally:
+        wb.close()
+    if sheets_found == 0:
+        raise ImportError400("Нет листов профиля книги клиента")
+    _mark_type_conflicts(rows)
+    return rows
+
+
+def save_import(conn, data: bytes, rows: list[PreviewRow], actor_id: int,
+                profile: str = PROFILE_REGISTRY) -> int:
     """Сохранить пакет и результат каждой строки одной транзакцией."""
     sha = hashlib.sha256(data).hexdigest()
     cur = conn.execute(
         "INSERT INTO imports (sha256, profile, actor_id, state, created_at)"
         " VALUES (?, ?, ?, ?, ?)",
-        (sha, PROFILE_REGISTRY, actor_id, "preview", auth.utcnow().strftime(auth.TIME_FMT)),
+        (sha, profile, actor_id, "preview", auth.utcnow().strftime(auth.TIME_FMT)),
     )
     import_id = cur.lastrowid
     conn.executemany(
@@ -172,10 +386,14 @@ def confirm_import(conn, import_id: int, actor_id: int) -> int:
     Возвращает число новых карточек.
     """
     imp = conn.execute(
-        "SELECT actor_id FROM imports WHERE id = ?", (import_id,)
+        "SELECT actor_id, profile FROM imports WHERE id = ?", (import_id,)
     ).fetchone()
     if imp is None:
         raise ImportError400("Пакет не найден")
+    if imp["profile"] != PROFILE_REGISTRY:
+        raise ImportError400(
+            "Книга клиента не подтверждается: только кандидаты в реестр"
+        )
     if imp["actor_id"] != actor_id:
         raise PermissionError("Пакет принадлежит другому пользователю")
     now = auth.utcnow().strftime(auth.TIME_FMT)
