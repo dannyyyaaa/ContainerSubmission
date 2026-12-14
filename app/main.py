@@ -6,11 +6,11 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 from fastapi import FastAPI, File, Form, Request, UploadFile
-from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import auth, billing, db, events, imports, iso, photos, repairs
+from . import auth, billing, db, events, fresh, imports, iso, photos, repairs
 
 BASE_DIR = Path(__file__).resolve().parent
 
@@ -789,6 +789,52 @@ def create_app(config: dict | None = None) -> FastAPI:
         return RedirectResponse(
             f"/imports/{import_id}?created={created}", status_code=303
         )
+
+    @app.post("/mock/fresh/invoices")
+    async def mock_fresh_create(request: Request):
+        user = current_user(request)
+        if user is None:
+            return JSONResponse({"error": "требуется вход"}, status_code=401)
+        if require_role(user, "accountant"):
+            return JSONResponse({"error": "доступ запрещён"}, status_code=403)
+        if not auth.check_csrf(user, request.headers.get("x-csrf-token")):
+            return JSONResponse({"error": "неверный CSRF-токен"}, status_code=403)
+        key = request.headers.get("idempotency-key", "").strip()
+        if not key:
+            return JSONResponse(
+                {"error": "нужен заголовок Idempotency-Key"}, status_code=400
+            )
+        try:
+            body = await request.json()
+        except ValueError:
+            return JSONResponse({"error": "нужен JSON"}, status_code=400)
+        if not isinstance(body, dict):
+            return JSONResponse({"error": "нужен JSON-объект"}, status_code=400)
+        conn = db.connect(cfg["db_path"])
+        try:
+            with db.operation(conn):
+                result, status = fresh.create_invoice(conn, key, body)
+        except fresh.FreshError as exc:
+            return JSONResponse({"error": str(exc)}, status_code=exc.status)
+        finally:
+            conn.close()
+        return JSONResponse(result, status_code=status)
+
+    @app.get("/mock/fresh/invoices/{number}")
+    def mock_fresh_status(request: Request, number: str):
+        user = current_user(request)
+        if user is None:
+            return JSONResponse({"error": "требуется вход"}, status_code=401)
+        if require_role(user, "accountant"):
+            return JSONResponse({"error": "доступ запрещён"}, status_code=403)
+        conn = db.connect(cfg["db_path"])
+        try:
+            result = fresh.get_invoice(conn, number)
+        finally:
+            conn.close()
+        if result is None:
+            return JSONResponse({"error": "счёт не найден"}, status_code=404)
+        return JSONResponse(result)
 
     return app
 
