@@ -175,6 +175,29 @@
         (<a href="#event-{{ c["issue_event_id"] }}">выдача</a>,
         <a href="#event-{{ c["return_event_id"] }}">возврат</a>)
       </p>
+      {% if user["role"] == "accountant" %}
+      <div class="charge-fresh">
+        <p class="fresh-stub">Заглушка 1С:Фреш — демонстрационный обмен, не реальный сервис</p>
+        {% set inv = c["invoice"] %}
+        {% if inv %}
+        <p class="invoice">
+          Счёт: {{ inv["number"] or "ещё не создан" }}, статус:
+          <strong class="invoice-status">{{ inv["status"] }}</strong>
+          {% if inv["last_error"] %}
+          <span class="error">Ошибка обмена: {{ inv["last_error"] }}</span>
+          {% endif %}
+        </p>
+        {% endif %}
+        <form action="/charges/{{ c["id"] }}/send" method="post" class="inline-form">
+          <input type="hidden" name="csrf" value="{{ csrf }}">
+          <button type="submit">Отправить</button>
+        </form>
+        <form action="/charges/{{ c["id"] }}/refresh" method="post" class="inline-form">
+          <input type="hidden" name="csrf" value="{{ csrf }}">
+          <button type="submit">Обновить статус</button>
+        </form>
+      </div>
+      {% endif %}
       {% endfor %}
     </section>
     {% endif %}

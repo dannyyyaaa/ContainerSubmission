@@ -4,13 +4,14 @@ import sqlite3
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
+from urllib.parse import quote
 
 from fastapi import FastAPI, File, Form, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import auth, billing, db, events, fresh, imports, iso, photos, repairs
+from . import auth, billing, db, events, exchange, fresh, imports, iso, photos, repairs
 
 BASE_DIR = Path(__file__).resolve().parent
 
@@ -255,6 +256,15 @@ def create_app(config: dict | None = None) -> FastAPI:
             ).fetchall()
             charge_rows = billing.charges_for(conn, container["id"])
             repair_rows = repairs.repairs_for(conn, container["id"])
+            invoice_rows = {
+                r["charge_id"]: r
+                for r in conn.execute(
+                    "SELECT i.* FROM invoices i JOIN charges c ON c.id = i.charge_id"
+                    " JOIN events e ON e.id = c.issue_event_id"
+                    " WHERE e.container_id = ?",
+                    (container["id"],),
+                ).fetchall()
+            }
         finally:
             conn.close()
         evts = [events.Event.from_row(r) for r in ev_rows]
@@ -276,6 +286,7 @@ def create_app(config: dict | None = None) -> FastAPI:
         ]
         charges = [
             {
+                "id": c["id"],
                 "total_days": c["total_days"],
                 "free_used": c["free_used"],
                 "paid_days": c["paid_days"],
@@ -283,6 +294,7 @@ def create_app(config: dict | None = None) -> FastAPI:
                 "amount": billing.format_rub(c["amount_kop"]),
                 "issue_event_id": c["issue_event_id"],
                 "return_event_id": c["return_event_id"],
+                "invoice": invoice_rows.get(c["id"]),
             }
             for c in charge_rows
         ]
@@ -327,11 +339,57 @@ def create_app(config: dict | None = None) -> FastAPI:
         )
 
     @app.get("/containers/{number}", response_class=HTMLResponse)
-    def container_card(request: Request, number: str, ok: str | None = None):
+    def container_card(
+        request: Request, number: str, ok: str | None = None, error: str | None = None
+    ):
         user = current_user(request)
         if user is None:
             return login_redirect()
-        return render_card(request, user, number, ok=ok)
+        return render_card(request, user, number, error=error, ok=ok)
+
+    async def charge_exchange(request: Request, charge_id: int, action: str):
+        user = current_user(request)
+        if user is None:
+            return login_redirect()
+        if require_role(user, "accountant"):
+            return HTMLResponse("Доступ запрещён", status_code=403)
+        form = await request.form()
+        if not auth.check_csrf(user, form.get("csrf")):
+            return HTMLResponse("Неверный CSRF-токен", status_code=403)
+        conn = db.connect(cfg["db_path"])
+        try:
+            number = exchange.container_number_for_charge(conn, charge_id)
+        finally:
+            conn.close()
+        if number is None:
+            return HTMLResponse("Начисление не найдено", status_code=404)
+        cookie = request.cookies.get(auth.SESSION_COOKIE)
+        if action == "send":
+            invoice_number, error = await exchange.send_invoice(
+                app, cfg["db_path"], user, cookie, charge_id
+            )
+            ok = f"счёт {invoice_number} отправлен" if invoice_number else None
+        else:
+            status, error = await exchange.refresh_status(
+                app, cfg["db_path"], user, cookie, charge_id
+            )
+            ok = f"статус счёта: {status}" if status else None
+        if error:
+            return RedirectResponse(
+                f"/containers/{number}?error={quote(error)}", status_code=303
+            )
+        return RedirectResponse(
+            f"/containers/{number}?ok={quote(ok)}", status_code=303
+        )
+
+    @app.post("/charges/{charge_id}/send", response_class=HTMLResponse)
+    async def charge_send(request: Request, charge_id: int):
+        return await charge_exchange(request, charge_id, "send")
+
+    @app.post("/charges/{charge_id}/refresh", response_class=HTMLResponse)
+    async def charge_refresh(request: Request, charge_id: int):
+        return await charge_exchange(request, charge_id, "refresh")
+
 
     @app.post("/containers/{number}/events", response_class=HTMLResponse)
     async def container_event(request: Request, number: str):

@@ -42,3 +42,18 @@ input[type="text"] {
 button {
   padding: 0.4rem 1rem;
 }
+
+.fresh-stub {
+  display: inline-block;
+  background: #ffdd00;
+  color: #000;
+  font-weight: bold;
+  padding: 0.3rem 0.8rem;
+  border: 2px dashed #d40000;
+  border-radius: 6px;
+}
+
+.inline-form {
+  display: inline-block;
+  margin: 0 0.5rem 0.5rem 0;
+}
