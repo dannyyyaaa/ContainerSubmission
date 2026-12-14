@@ -113,7 +113,7 @@ def build_payload(kind: str, data: dict) -> tuple:
         raise EventError(f"неизвестный вид события: {kind}")
     cls = PAYLOAD_TYPES[kind]
     data = dict(data)
-    if kind in ("ARRIVED", "LOAD_SET"):
+    if kind in ("ARRIVED", "LOAD_SET", "RETURNED"):
         load = data.get("load")
         if load not in LOADS:
             raise EventError(f"load: допустимо {LOADS}")
@@ -223,7 +223,10 @@ def _apply(state: State, kind: str, payload: dict) -> None:
     if kind == "ARRIVED":
         state.location = payload["location"]
         state.load = payload["load"]
-        if state.condition is None:
+        if payload["condition"] == "damaged":
+            state.condition = "damaged"
+            state.damaged = True
+        elif state.condition is None:
             state.condition = payload["condition"]
     elif kind == "LOAD_SET":
         state.load = payload["load"]

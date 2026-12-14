@@ -331,6 +331,8 @@ def create_app(config: dict | None = None) -> FastAPI:
                         reason=reason,
                         request_key=request_key,
                     )
+            except events.KeyConflictError as exc:
+                return HTMLResponse(str(exc), status_code=409)
             except events.EventError as exc:
                 return render_card(request, user, number, error=str(exc))
         finally:
@@ -374,13 +376,38 @@ def create_app(config: dict | None = None) -> FastAPI:
         try:
             with db.operation(conn):
                 import_id = imports.save_import(conn, data, rows, user["id"])
+        finally:
+            conn.close()
+        return RedirectResponse(f"/imports/{import_id}", status_code=303)
+
+    @app.get("/imports/{import_id}", response_class=HTMLResponse)
+    def imports_show(request: Request, import_id: int, created: int | None = None):
+        user = current_user(request)
+        if user is None:
+            return login_redirect()
+        if require_role(user, "dispatcher"):
+            return HTMLResponse("Доступ запрещён", status_code=403)
+        conn = db.connect(cfg["db_path"])
+        try:
+            imp = conn.execute(
+                "SELECT state FROM imports WHERE id = ?", (import_id,)
+            ).fetchone()
+            if imp is None:
+                return HTMLResponse("Пакет не найден", status_code=404)
             shown = imports.read_rows(conn, import_id)
         finally:
             conn.close()
         return templates.TemplateResponse(
             request,
             "import_preview.html",
-            {"user": user, "csrf": user["csrf"], "import_id": import_id, "rows": shown},
+            {
+                "user": user,
+                "csrf": user["csrf"],
+                "import_id": import_id,
+                "rows": shown,
+                "confirmed": imp["state"] == "confirmed",
+                "created": created,
+            },
         )
 
     @app.post("/imports/{import_id}/confirm", response_class=HTMLResponse)
@@ -401,20 +428,10 @@ def create_app(config: dict | None = None) -> FastAPI:
                 return HTMLResponse("Пакет не найден", status_code=404)
             except PermissionError:
                 return HTMLResponse("Пакет принадлежит другому пользователю", status_code=403)
-            shown = imports.read_rows(conn, import_id)
         finally:
             conn.close()
-        return templates.TemplateResponse(
-            request,
-            "import_preview.html",
-            {
-                "user": user,
-                "csrf": user["csrf"],
-                "import_id": import_id,
-                "rows": shown,
-                "confirmed": True,
-                "created": created,
-            },
+        return RedirectResponse(
+            f"/imports/{import_id}?created={created}", status_code=303
         )
 
     return app

@@ -2,6 +2,7 @@
 
 import hashlib
 import io
+import re
 import zipfile
 from dataclasses import dataclass
 from typing import Optional
@@ -51,12 +52,12 @@ def check_archive(data: bytes) -> None:
         raise ImportError400("Файл не является XLSX")
     try:
         with zipfile.ZipFile(io.BytesIO(data)) as zf:
-            bad = zf.testzip()
-            if bad is not None:
-                raise ImportError400("Повреждённый архив XLSX")
             total = sum(i.file_size for i in zf.infolist())
             if total > MAX_UNCOMPRESSED_BYTES:
                 raise ImportError400("Суммарный размер содержимого больше 50 МБ")
+            bad = zf.testzip()
+            if bad is not None:
+                raise ImportError400("Повреждённый архив XLSX")
             for name in zf.namelist():
                 low = name.lower()
                 if "vbaproject" in low:
@@ -213,11 +214,8 @@ def read_rows(conn, import_id: int) -> list[dict]:
     ):
         expected = None
         norm = r["normalized"] or ""
-        if len(norm) >= 10 and norm[:10].isascii():
-            try:
-                expected = iso.expected_check_digit(norm)
-            except (ValueError, IndexError):
-                expected = None
+        if len(norm) >= 10 and re.fullmatch(r"[A-Z]{3}[UJZ][0-9]{6}", norm[:10]):
+            expected = iso.expected_check_digit(norm)
         out.append(
             {
                 "sheet": r["sheet"],

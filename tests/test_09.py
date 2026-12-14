@@ -1,6 +1,11 @@
+import threading
+
 import pytest
+from fastapi.testclient import TestClient
 
 from app import db, events
+from app.main import create_app
+from tools.accounts import create_accounts
 
 
 @pytest.fixture()
@@ -101,16 +106,38 @@ def test_concurrent_issue_rejected(db_path):
     with db.connect(db_path) as conn:
         add(conn, "ARRIVED", "2026-12-01T08:00:00Z", {
             "location": "А", "load": "empty", "condition": "ok"})
-        add(conn, "ISSUED", "2026-12-01T09:00:00Z", {
-            "tenant": "ООО Демо", "rate_kop": 150000, "free_days": 2},
-            request_key="issue-1")
-        with pytest.raises(events.EventError, match="аренда"):
-            add(conn, "ISSUED", "2026-12-01T09:30:00Z", {
-                "tenant": "ИП Второй", "rate_kop": 1000, "free_days": 0})
+
+    barrier = threading.Barrier(2)
+    results = []
+
+    def worker(tenant):
+        conn = db.connect(db_path)
+        try:
+            barrier.wait(timeout=10)
+            with db.operation(conn):
+                events.append(conn, 1, "ISSUED", "2026-12-01T09:00:00Z", 1, {
+                    "tenant": tenant, "rate_kop": 1000, "free_days": 0})
+            results.append("ok")
+        except events.EventError:
+            results.append("rejected")
+        finally:
+            conn.close()
+
+    threads = [
+        threading.Thread(target=worker, args=(tenant,))
+        for tenant in ("ООО Демо", "ИП Второй")
+    ]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(timeout=30)
+
+    assert sorted(results) == ["ok", "rejected"]
+    with db.connect(db_path) as conn:
         count = conn.execute(
             "SELECT COUNT(*) FROM events WHERE kind = 'ISSUED'"
         ).fetchone()[0]
-        assert count == 1
+    assert count == 1
 
 
 def test_replay_after_restart(db_path):
@@ -165,3 +192,99 @@ def test_payload_validation(db_path):
                 "tenant": "Х", "rate_kop": -5, "free_days": 0})
         with pytest.raises(events.EventError):
             add(conn, "UNKNOWN_KIND", "2026-12-01T08:00:00Z", {})
+
+
+def test_arrived_damaged_sets_state_and_blocks_issue(db_path):
+    with db.connect(db_path) as conn:
+        conn.execute(
+            "INSERT INTO containers (number, type, created_at)"
+            " VALUES ('MSKU1234565', '40HC', '2026-12-01T00:00:00Z')"
+        )
+        # сценарий 1: первое событие уже ARRIVED(damaged)
+        add(conn, "ARRIVED", "2026-12-01T08:00:00Z", {
+            "location": "А", "load": "empty", "condition": "damaged"})
+        state = events.reduce(read_all(conn))
+        assert state.damaged is True
+        assert state.condition == "damaged"
+        assert state.status == "damaged"
+        with pytest.raises(events.EventError, match="поврежд"):
+            add(conn, "ISSUED", "2026-12-01T09:00:00Z", {
+                "tenant": "Х", "rate_kop": 1, "free_days": 0})
+
+        # сценарий 2: переход ARRIVED(ok) -> ARRIVED(damaged)
+        events.append(conn, 2, "ARRIVED", "2026-12-01T08:00:00Z", 1, {
+            "location": "А", "load": "empty", "condition": "ok"},
+            recorded_at="2026-12-01T08:00:00Z")
+        events.append(conn, 2, "ARRIVED", "2026-12-01T09:00:00Z", 1, {
+            "location": "Б", "load": "laden", "condition": "damaged"},
+            recorded_at="2026-12-01T09:00:00Z")
+        rows = conn.execute(
+            "SELECT * FROM events WHERE container_id = 2 ORDER BY occurred_at, id"
+        ).fetchall()
+        state = events.reduce([events.Event.from_row(r) for r in rows])
+        assert state.damaged is True
+        assert state.status == "damaged"
+        with pytest.raises(events.EventError, match="поврежд"):
+            events.append(conn, 2, "ISSUED", "2026-12-01T10:00:00Z", 1, {
+                "tenant": "Х", "rate_kop": 1, "free_days": 0},
+                recorded_at="2026-12-01T10:00:00Z")
+
+
+def test_request_key_replay_after_restart_and_http_conflict(tmp_path):
+    app = create_app({"env": "test", "data_dir": tmp_path / "data"})
+    db_path = app.state.config["db_path"]
+    passwords = create_accounts(db_path)
+    with db.connect(db_path) as conn:
+        conn.execute(
+            "INSERT INTO containers (number, type, created_at)"
+            " VALUES ('CSQU3054383', '40HC', '2026-12-01T00:00:00Z')"
+        )
+
+    # повтор того же request_key после переоткрытия БД: тот же id, без дубля
+    with db.connect(db_path) as conn:
+        first = add(conn, "ARRIVED", "2026-12-01T08:00:00Z", {
+            "location": "А", "load": "empty", "condition": "ok"},
+            request_key="rk-1")
+    with db.connect(db_path) as conn:
+        again = add(conn, "ARRIVED", "2026-12-01T08:00:00Z", {
+            "location": "А", "load": "empty", "condition": "ok"},
+            request_key="rk-1")
+        assert again.id == first.id
+        count = conn.execute("SELECT COUNT(*) FROM events").fetchone()[0]
+        assert count == 1
+
+    # по HTTP тот же ключ с другим телом -> 409
+    client = TestClient(app)
+    client.post(
+        "/login",
+        data={"login": "dispatcher", "password": passwords["dispatcher"]},
+        follow_redirects=False,
+    )
+    html = client.get("/containers/CSQU3054383").text
+    marker = 'name="csrf" value="'
+    csrf = html.split(marker, 1)[1].split('"', 1)[0]
+    base = {
+        "csrf": csrf,
+        "kind": "ARRIVED",
+        "occurred_at": "2026-12-02T10:00",
+        "load": "empty",
+        "location": "Б",
+        "condition": "ok",
+    }
+    r1 = client.post(
+        "/containers/CSQU3054383/events",
+        data={**base, "request_key": "http-k1"},
+        follow_redirects=False,
+    )
+    assert r1.status_code == 303
+    r2 = client.post(
+        "/containers/CSQU3054383/events",
+        data={**base, "location": "В", "request_key": "http-k1"},
+        follow_redirects=False,
+    )
+    assert r2.status_code == 409
+    with db.connect(db_path) as conn:
+        count = conn.execute(
+            "SELECT COUNT(*) FROM events WHERE request_key = 'http-k1'"
+        ).fetchone()[0]
+    assert count == 1

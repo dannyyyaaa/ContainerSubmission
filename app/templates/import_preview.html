@@ -16,7 +16,7 @@
   </header>
   <main>
     {% if confirmed %}
-    <p>Пакет подтверждён. Создано карточек: {{ created }}.</p>
+    <p>Пакет подтверждён.{% if created is not none %} Создано карточек: {{ created }}.{% endif %}</p>
     {% else %}
     <p>Строк: {{ rows|length }}. Карточки будут созданы после подтверждения.</p>
     <form action="/imports/{{ import_id }}/confirm" method="post">
