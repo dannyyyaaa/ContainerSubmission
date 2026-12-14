@@ -7,7 +7,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import auth, db, imports
+from . import auth, db, imports, iso
 
 BASE_DIR = Path(__file__).resolve().parent
 
@@ -101,14 +101,39 @@ def create_app(config: dict | None = None) -> FastAPI:
         return response
 
     @app.get("/", response_class=HTMLResponse)
-    def index(request: Request):
+    def index(request: Request, q: str | None = None, page: int = 1):
         user = current_user(request)
         if user is None:
             return login_redirect()
+        page = max(page, 1)
+        norm = iso.normalize(q) if q else ""
+        conn = db.connect(cfg["db_path"])
+        try:
+            where = "WHERE number LIKE ? ESCAPE '\\'" if norm else ""
+            pattern = norm.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+            params = (pattern,) if norm else ()
+            total = conn.execute(
+                f"SELECT COUNT(*) FROM containers {where}", params
+            ).fetchone()[0]
+            rows = conn.execute(
+                f"SELECT number, type FROM containers {where}"
+                " ORDER BY number LIMIT 50 OFFSET ?",
+                params + (imports.PAGE_SIZE * (page - 1),),
+            ).fetchall()
+        finally:
+            conn.close()
         return templates.TemplateResponse(
             request,
             "index.html",
-            {"containers": [], "user": user, "csrf": user["csrf"]},
+            {
+                "containers": rows,
+                "user": user,
+                "csrf": user["csrf"],
+                "q": q or "",
+                "page": page,
+                "total": total,
+                "has_next": imports.PAGE_SIZE * page < total,
+            },
         )
 
     @app.get("/import", response_class=HTMLResponse)
@@ -153,6 +178,40 @@ def create_app(config: dict | None = None) -> FastAPI:
             request,
             "import_preview.html",
             {"user": user, "csrf": user["csrf"], "import_id": import_id, "rows": shown},
+        )
+
+    @app.post("/imports/{import_id}/confirm", response_class=HTMLResponse)
+    async def imports_confirm(request: Request, import_id: int, csrf: str = Form(...)):
+        user = current_user(request)
+        if user is None:
+            return login_redirect()
+        if require_role(user, "dispatcher"):
+            return HTMLResponse("Доступ запрещён", status_code=403)
+        if not auth.check_csrf(user, csrf):
+            return HTMLResponse("Неверный CSRF-токен", status_code=403)
+        conn = db.connect(cfg["db_path"])
+        try:
+            try:
+                with db.operation(conn):
+                    created = imports.confirm_import(conn, import_id, user["id"])
+            except imports.ImportError400:
+                return HTMLResponse("Пакет не найден", status_code=404)
+            except PermissionError:
+                return HTMLResponse("Пакет принадлежит другому пользователю", status_code=403)
+            shown = imports.read_rows(conn, import_id)
+        finally:
+            conn.close()
+        return templates.TemplateResponse(
+            request,
+            "import_preview.html",
+            {
+                "user": user,
+                "csrf": user["csrf"],
+                "import_id": import_id,
+                "rows": shown,
+                "confirmed": True,
+                "created": created,
+            },
         )
 
     return app

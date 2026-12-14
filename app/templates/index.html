@@ -24,17 +24,26 @@
   <main>
     <form action="/" method="get">
       <label for="q">Номер контейнера</label>
-      <input type="text" id="q" name="q" placeholder="Например, CSQU3054383">
+      <input type="text" id="q" name="q" value="{{ q }}" placeholder="Например, CSQU3054383">
       <button type="submit">Найти</button>
     </form>
     <section>
       <h2>Контейнеры</h2>
       {% if containers %}
+      <p>Найдено: {{ total }}. Страница {{ page }}.</p>
       <ul>
         {% for c in containers %}
-        <li>{{ c }}</li>
+        <li class="container-item">{{ c["number"] }}{% if c["type"] %} — {{ c["type"] }}{% endif %}</li>
         {% endfor %}
       </ul>
+      <nav class="pagination">
+        {% if page > 1 %}
+        <a href="/?q={{ q }}&page={{ page - 1 }}">Назад</a>
+        {% endif %}
+        {% if has_next %}
+        <a href="/?q={{ q }}&page={{ page + 1 }}">Вперёд</a>
+        {% endif %}
+      </nav>
       {% else %}
       <p>Пока нет ни одного контейнера. <a href="/import">Импортируйте реестр</a>, чтобы начать.</p>
       {% endif %}

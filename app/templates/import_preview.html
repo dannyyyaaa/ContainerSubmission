@@ -15,7 +15,15 @@
     </nav>
   </header>
   <main>
+    {% if confirmed %}
+    <p>Пакет подтверждён. Создано карточек: {{ created }}.</p>
+    {% else %}
     <p>Строк: {{ rows|length }}. Карточки будут созданы после подтверждения.</p>
+    <form action="/imports/{{ import_id }}/confirm" method="post">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <button type="submit">Подтвердить импорт</button>
+    </form>
+    {% endif %}
     <table>
       <thead>
         <tr>

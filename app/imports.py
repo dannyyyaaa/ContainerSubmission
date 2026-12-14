@@ -16,6 +16,7 @@ MAX_FILE_BYTES = 5 * 1024 * 1024
 MAX_UNCOMPRESSED_BYTES = 50 * 1024 * 1024
 MAX_ROWS = 10000
 MAX_COLS = 10
+PAGE_SIZE = 50
 
 REASONS = {
     "EMPTY": "Пустой номер",
@@ -160,6 +161,46 @@ def save_import(conn, data: bytes, rows: list[PreviewRow], actor_id: int) -> int
         ],
     )
     return import_id
+
+
+def confirm_import(conn, import_id: int, actor_id: int) -> int:
+    """Подтвердить пакет: карточки создают только первые корректные строки.
+
+    Повторно сверяет БД в общей транзакции вызывающего кода: номера, уже
+    существующие в парке, пропускаются, поэтому повтор пакета безопасен.
+    Возвращает число новых карточек.
+    """
+    imp = conn.execute(
+        "SELECT actor_id FROM imports WHERE id = ?", (import_id,)
+    ).fetchone()
+    if imp is None:
+        raise ImportError400("Пакет не найден")
+    if imp["actor_id"] != actor_id:
+        raise PermissionError("Пакет принадлежит другому пользователю")
+    now = auth.utcnow().strftime(auth.TIME_FMT)
+    created = 0
+    rows = conn.execute(
+        "SELECT id, normalized, type FROM import_rows"
+        " WHERE import_id = ? AND result = 'OK' ORDER BY sheet, row_no",
+        (import_id,),
+    ).fetchall()
+    for r in rows:
+        cur = conn.execute(
+            "INSERT OR IGNORE INTO containers (number, type, created_at)"
+            " VALUES (?, ?, ?)",
+            (r["normalized"], r["type"] or None, now),
+        )
+        cid = conn.execute(
+            "SELECT id FROM containers WHERE number = ?", (r["normalized"],)
+        ).fetchone()["id"]
+        conn.execute(
+            "UPDATE import_rows SET container_id = ? WHERE id = ?", (cid, r["id"])
+        )
+        created += cur.rowcount
+    conn.execute(
+        "UPDATE imports SET state = 'confirmed' WHERE id = ?", (import_id,)
+    )
+    return created
 
 
 def read_rows(conn, import_id: int) -> list[dict]:
