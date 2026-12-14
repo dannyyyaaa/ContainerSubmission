@@ -123,6 +123,19 @@
       <p><a href="/containers/{{ container["number"] }}/inspection">Перейти к осмотру</a></p>
     </section>
     {% endif %}
+    {% if charges and user["role"] in ("manager", "accountant") %}
+    <section>
+      <h2>Начисления</h2>
+      {% for c in charges %}
+      <p class="charge">
+        {{ c["total_days"] }} дн., льготных {{ c["free_used"] }}, платных {{ c["paid_days"] }}
+        × {{ c["rate"] }} руб. = <strong>{{ c["amount"] }} руб.</strong>
+        (<a href="#event-{{ c["issue_event_id"] }}">выдача</a>,
+        <a href="#event-{{ c["return_event_id"] }}">возврат</a>)
+      </p>
+      {% endfor %}
+    </section>
+    {% endif %}
     <section>
       <h2>История</h2>
       {% if history %}
@@ -132,7 +145,7 @@
         </thead>
         <tbody>
           {% for h in history %}
-          <tr class="history-row">
+          <tr class="history-row" id="event-{{ h["id"] }}">
             <td>{{ h["at"] }}</td>
             <td>{{ h["kind"] }}</td>
             <td>{{ h["actor"] }}</td>

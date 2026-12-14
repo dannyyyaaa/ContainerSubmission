@@ -10,7 +10,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import auth, db, events, imports, iso
+from . import auth, billing, db, events, imports, iso
 
 BASE_DIR = Path(__file__).resolve().parent
 
@@ -252,6 +252,7 @@ def create_app(config: dict | None = None) -> FastAPI:
                 " WHERE e.container_id = ? ORDER BY e.occurred_at, e.id",
                 (container["id"],),
             ).fetchall()
+            charge_rows = billing.charges_for(conn, container["id"])
         finally:
             conn.close()
         evts = [events.Event.from_row(r) for r in ev_rows]
@@ -271,6 +272,18 @@ def create_app(config: dict | None = None) -> FastAPI:
                 events.reduce_history(evts), ev_rows
             )
         ]
+        charges = [
+            {
+                "total_days": c["total_days"],
+                "free_used": c["free_used"],
+                "paid_days": c["paid_days"],
+                "rate": billing.format_rub(c["rate_kop"]),
+                "amount": billing.format_rub(c["amount_kop"]),
+                "issue_event_id": c["issue_event_id"],
+                "return_event_id": c["return_event_id"],
+            }
+            for c in charge_rows
+        ]
         return templates.TemplateResponse(
             request,
             "container.html",
@@ -282,6 +295,7 @@ def create_app(config: dict | None = None) -> FastAPI:
                 "state_ru": STATUS_RU[state.status],
                 "load_ru": LOAD_RU.get(state.load, state.load or "—"),
                 "history": history,
+                "charges": charges,
                 "error": error,
                 "ok": ok,
                 "kinds": DISPATCHER_KINDS,
@@ -411,7 +425,7 @@ def create_app(config: dict | None = None) -> FastAPI:
                 return HTMLResponse("Контейнер не найден", status_code=404)
             try:
                 with db.operation(conn):
-                    events.append(
+                    saved = events.append(
                         conn,
                         container["id"],
                         kind,
@@ -421,6 +435,9 @@ def create_app(config: dict | None = None) -> FastAPI:
                         reason=reason,
                         request_key=request_key,
                     )
+                    if kind == "RETURNED":
+                        issue_event = billing.latest_issue(conn, container["id"])
+                        billing.record_charge(conn, issue_event, saved)
             except events.KeyConflictError as exc:
                 return HTMLResponse(str(exc), status_code=409)
             except events.EventError as exc:
