@@ -6,6 +6,8 @@ from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
+from . import db
+
 BASE_DIR = Path(__file__).resolve().parent
 
 
@@ -18,6 +20,8 @@ def create_app(config: dict | None = None) -> FastAPI:
         cfg.update(config)
     cfg["data_dir"] = Path(cfg["data_dir"])
     cfg["data_dir"].mkdir(parents=True, exist_ok=True)
+    cfg["db_path"] = Path(cfg.get("db_path", cfg["data_dir"] / "demo.db"))
+    db.init_db(cfg["db_path"])
 
     app = FastAPI(title="Где мой контейнер?")
     app.state.config = cfg
