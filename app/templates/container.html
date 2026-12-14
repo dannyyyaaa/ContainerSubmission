@@ -151,7 +151,11 @@
       <p class="repair">
         Подрядчик {{ r["contractor"] }}, начат {{ r["started_at"] }}:
         {% if r["cost"] %}
+          {% if show_finance %}
         завершён {{ r["finished_at"] }}, сумма <strong>{{ r["cost"] }} руб.</strong>, исправен
+          {% else %}
+        завершён {{ r["finished_at"] }}, исправен
+          {% endif %}
         {% else %}
         <strong>ремонт открыт</strong>
         {% endif %}

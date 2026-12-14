@@ -1,4 +1,5 @@
 """Задача 19: сквозной прогон пяти шагов через TestClient + tools.eval."""
+import datetime
 import io
 import re
 import sqlite3
@@ -8,6 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
+from app import auth
 from app.main import create_app
 from tools import eval as eval_tool
 from tools.accounts import create_accounts
@@ -69,27 +71,33 @@ def five_steps(data_dir, key="t19"):
     dispatcher = TestClient(app)
     csrf_d = login(dispatcher, "dispatcher", passwords["dispatcher"])
     data = (ROOT / "fixtures" / "demo.xlsx").read_bytes()
-    response = dispatcher.post(
-        "/imports/preview",
-        data={"csrf": csrf_d},
-        files={"file": ("demo.xlsx", data, "application/octet-stream")},
-        follow_redirects=False,
-    )
-    assert response.status_code == 303, response.text
-    import_id = int(response.headers["location"].rsplit("/", 1)[1])
-    html = dispatcher.get(f"/imports/{import_id}").text
-    assert "CHECK_DIGIT" in html and "DUPLICATE" in html
-    first = dispatcher.post(
-        f"/imports/{import_id}/confirm", data={"csrf": csrf_d},
-        follow_redirects=False,
-    )
-    assert first.status_code == 303
-    assert "created=8" in first.headers["location"]
-    repeat = dispatcher.post(
-        f"/imports/{import_id}/confirm", data={"csrf": csrf_d},
-        follow_redirects=False,
-    )
-    assert "created=0" in repeat.headers["location"]
+    # регистрация парка раньше срезов сводки: created_at <= as_of
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(
+            auth, "utcnow",
+            lambda: datetime.datetime(2026, 11, 30, tzinfo=datetime.timezone.utc),
+        )
+        response = dispatcher.post(
+            "/imports/preview",
+            data={"csrf": csrf_d},
+            files={"file": ("demo.xlsx", data, "application/octet-stream")},
+            follow_redirects=False,
+        )
+        assert response.status_code == 303, response.text
+        import_id = int(response.headers["location"].rsplit("/", 1)[1])
+        html = dispatcher.get(f"/imports/{import_id}").text
+        assert "CHECK_DIGIT" in html and "DUPLICATE" in html
+        first = dispatcher.post(
+            f"/imports/{import_id}/confirm", data={"csrf": csrf_d},
+            follow_redirects=False,
+        )
+        assert first.status_code == 303
+        assert "created=8" in first.headers["location"]
+        repeat = dispatcher.post(
+            f"/imports/{import_id}/confirm", data={"csrf": csrf_d},
+            follow_redirects=False,
+        )
+        assert "created=0" in repeat.headers["location"]
 
     # Шаг 2: поиск, прибытие, рейс TR-204
     board = dispatcher.get("/", params={"q": NUMBER}).text
@@ -159,7 +167,9 @@ def five_steps(data_dir, key="t19"):
         )
         assert response.status_code == 303, response.text
     card = terminal.get(f"/containers/{NUMBER}").text
-    assert "3200,00" in card
+    assert "3200,00" not in card  # терминал не видит финансовые детали ремонта
+    card_m = manager.get(f"/containers/{NUMBER}").text
+    assert "3200,00" in card_m
 
     # Шаг 4: бухгалтер отправляет счёт и обновляет статус, счёт один
     accountant = TestClient(app)

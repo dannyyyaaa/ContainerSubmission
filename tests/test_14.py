@@ -145,9 +145,13 @@ def test_repair_flow_links_and_320000(tmp_path):
     )
     assert finish.status_code == 303, finish.text
     html = client.get(f"/containers/{NUMBER}").text
-    assert "3200,00" in html
+    assert "3200,00" not in html  # терминал не видит финансовые детали
     assert "исправен" in html
     assert "простой" in html
+    manager = TestClient(app)
+    login(manager, "manager", passwords["manager"])
+    card_m = manager.get(f"/containers/{NUMBER}").text
+    assert "3200,00" in card_m  # менеджер видит сумму ремонта
     repairs = db_rows(app, "SELECT * FROM repairs")
     assert len(repairs) == 1
     row = dict(repairs[0])
@@ -216,6 +220,79 @@ def test_negative_cost_rejected(tmp_path):
     assert db_rows(
         app, "SELECT * FROM events WHERE kind = 'REPAIR_FINISHED'") == []
     assert db_rows(app, "SELECT finish_event_id FROM repairs")[0][0] is None
+
+
+def test_finish_repair_same_key_other_cost_409(tmp_path):
+    """Тот же ключ завершения с другой ценой: 409, событие одно, цена старая."""
+    app, passwords, client, csrf = setup_damaged(tmp_path)
+    start_ok(client, csrf)
+    first = post_repair(
+        client, csrf, "finish", "t14-conf", "2026-12-05T11:00", cost="3200.00"
+    )
+    assert first.status_code == 303
+    conflict = post_repair(
+        client, csrf, "finish", "t14-conf", "2026-12-05T11:00", cost="100.00"
+    )
+    assert conflict.status_code == 409
+    assert len(db_rows(
+        app, "SELECT * FROM events WHERE kind = 'REPAIR_FINISHED'")) == 1
+    assert db_rows(app, "SELECT cost_kop FROM repairs")[0]["cost_kop"] == 320000
+
+
+def test_second_repair_after_finish_rejected(tmp_path):
+    """После завершения ремонта повторный старт по старому осмотру запрещён."""
+    app, passwords, client, csrf = setup_damaged(tmp_path)
+    start_ok(client, csrf)
+    finish = post_repair(
+        client, csrf, "finish", "t14-fin3", "2026-12-05T11:00", cost="3200.00"
+    )
+    assert finish.status_code == 303
+    again = post_repair(
+        client, csrf, "start", "t14-start3", "2026-12-05T11:30",
+        contractor="ДемоСервис",
+    )
+    assert again.status_code == 200
+    assert "не повреждён" in again.text
+    assert len(db_rows(
+        app, "SELECT * FROM events WHERE kind = 'REPAIR_STARTED'")) == 1
+
+
+@pytest.mark.parametrize("bad", ["NaN", "Infinity", "-Infinity"])
+def test_non_finite_money_rejected(tmp_path, bad):
+    """NaN и ±Infinity в ставке и стоимости отклоняются без событий."""
+    app, passwords, terminal, csrf_t = setup_damaged(
+        tmp_path, key=f"t14-nf-{bad}"
+    )
+    manager = TestClient(app)
+    csrf_m = login(manager, "manager", passwords["manager"])
+    rent = manager.post(
+        f"/containers/{NUMBER}/rent",
+        data={
+            "action": "issue",
+            "occurred_at": "2026-12-06T09:00",
+            "csrf": csrf_m,
+            "request_key": f"t14-nf-rate-{bad}",
+            "tenant": "ООО «Демо»",
+            "rate": bad,
+            "free_days": "0",
+        },
+    )
+    assert rent.status_code == 200
+    assert "ставка" in rent.text
+    start_ok(terminal, csrf_t, key=f"t14-nf-start-{bad}")
+    fin = post_repair(
+        terminal, csrf_t, "finish", f"t14-nf-fin-{bad}",
+        "2026-12-05T11:00", cost=bad,
+    )
+    assert fin.status_code == 200
+    assert "стоимость" in fin.text
+    assert db_rows(
+        app,
+        "SELECT * FROM events WHERE kind = 'ISSUED'"
+        " AND occurred_at > '2026-12-05T00:00:00Z'",
+    ) == []
+    assert db_rows(
+        app, "SELECT * FROM events WHERE kind = 'REPAIR_FINISHED'") == []
 
 
 def test_issue_forbidden_during_open_repair(tmp_path):

@@ -67,12 +67,16 @@ def book_xlsx() -> bytes:
     ws.append([N7, None, None, None, 12000])
 
     ws = wb.create_sheet("аренда из мск")
-    ws.append([None, "Номер", "Тип", "Город", "Место", None, None, "Забор"])
+    ws.append([None, "Номер", "Тип", "Город", "Место", None, None, "Забор",
+               None, None, None, None, "Дислокация", "Место возврата",
+               "Возврат"])
     ws.append([None, N2, "40HC"])                                # конфликт типов
     ws.append([None, N8, "40HC", None, None, None, None, "=TODAY()"])
 
     ws = wb.create_sheet("аренда из КЛД")
-    ws.append([None, "Номер", "Тип"])
+    ws.append([None, "Номер", "Тип", "Место", None, "Забор", None, None, None,
+               "Ставка", "Рейс", None, None, "Дислокация", "Место возврата",
+               "Возврат"])
     ws.append([None, N9, "20DC"])
 
     buf = io.BytesIO()

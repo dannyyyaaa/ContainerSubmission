@@ -215,6 +215,8 @@ def check_transition(state: State, kind: str) -> None:
             raise EventError("ремонт в аренде запрещён")
         if state.repair_open:
             raise EventError("ремонт уже открыт")
+        if not state.damaged:
+            raise EventError("ремонт без повреждения запрещён")
     if kind == "REPAIR_FINISHED" and not state.repair_open:
         raise EventError("завершение без начала ремонта")
 

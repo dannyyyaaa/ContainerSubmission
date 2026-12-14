@@ -1,4 +1,5 @@
 """Ремонт из осмотра: старт и завершение со связями в repairs."""
+import json
 import sqlite3
 from decimal import Decimal, InvalidOperation
 
@@ -15,6 +16,8 @@ def parse_cost_kop(value: str) -> int:
         cost = Decimal(value.strip())
     except (InvalidOperation, ValueError):
         raise RepairError("стоимость: нужно число в рублях")
+    if not cost.is_finite():
+        raise RepairError("стоимость: нужно конечное число в рублях")
     if cost < 0:
         raise RepairError("стоимость не может быть отрицательной")
     kop = cost * 100
@@ -56,6 +59,13 @@ def start_repair(
     insp = latest_damaged_inspection(conn, container_id)
     if insp is None:
         raise RepairError("нет осмотра с дефектом: ремонт не из чего открыть")
+    rows = conn.execute(
+        "SELECT * FROM events WHERE container_id = ? ORDER BY occurred_at, id",
+        (container_id,),
+    ).fetchall()
+    state = events.reduce([events.Event.from_row(r) for r in rows])
+    if not state.damaged:
+        raise RepairError("контейнер не повреждён: ремонт не нужен")
     event = events.append(
         conn,
         container_id,
@@ -97,7 +107,17 @@ def finish_repair(
                 "SELECT id FROM repairs WHERE finish_event_id = ?", (prev["id"],)
             ).fetchone()
             if linked is not None:
-                return events.Event.from_row(prev)
+                prev_payload = json.loads(prev["payload_json"])
+                if (
+                    prev["container_id"] == container_id
+                    and prev["kind"] == "REPAIR_FINISHED"
+                    and prev["occurred_at"] == occurred_at
+                    and prev_payload.get("cost_kop") == cost_kop
+                ):
+                    return events.Event.from_row(prev)
+                raise events.KeyConflictError(
+                    "ключ уже использован с другими параметрами завершения ремонта"
+                )
     repair = open_repair(conn, container_id)
     if repair is None:
         raise RepairError("нет открытого ремонта")

@@ -6,8 +6,8 @@
 номера — без контрольной цифры и без обнаружения дублей.
 
 Использование:
-    python -m tools.eval            — прогон demo-набора, запись docs/eval.md
-    python -m tools.eval --large    — отдельный прогон набора из 1000 номеров
+    python -m tools.eval            — прогон demo-набора и набора 1000, полный docs/eval.md
+    python -m tools.eval --large    — отдельный прогон набора из 1000 номеров (без записи)
 """
 import argparse
 import json
@@ -216,6 +216,10 @@ def build_report(demo: dict, large: dict | None) -> str:
             f"Размер набора: {large['size']} строк. Измерен отдельным прогоном.",
             "",
             format_table(large),
+            "",
+            "Все номера набора корректны по генератору `tools/sample.py`,"
+            " поэтому оба подхода без ошибок; время системы включает вход,"
+            " CSRF и сохранение пакета в БД.",
         ]
     parts += [
         "",
@@ -243,9 +247,12 @@ def main() -> None:
             demo = evaluate("demo", Path(tmp) / "demo")
             print(demo["title"])
             print(format_table(demo))
+            large = evaluate("large", Path(tmp) / "large")
+            print(large["title"])
+            print(format_table(large))
             REPORT_PATH.parent.mkdir(exist_ok=True)
             REPORT_PATH.write_text(
-                build_report(demo, None), encoding="utf8"
+                build_report(demo, large), encoding="utf8"
             )
             print(f"Отчёт сохранён: {REPORT_PATH}")
 

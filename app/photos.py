@@ -61,6 +61,8 @@ def store_photo(
         img = Image.open(io.BytesIO(data))
         if img.format not in ALLOWED_FORMATS:
             raise PhotoError("допускаются только JPEG или PNG")
+        if img.width * img.height > MAX_PIXELS:
+            raise PhotoError("фото больше 16 Мп")
         img.load()
     except PhotoError:
         raise
@@ -68,8 +70,6 @@ def store_photo(
         raise PhotoError(
             "содержимое файла не является изображением JPEG/PNG"
         ) from exc
-    if img.width * img.height > MAX_PIXELS:
-        raise PhotoError("фото больше 16 Мп")
     img = ImageOps.exif_transpose(img)
     if img.mode not in ("RGB", "L"):
         img = img.convert("RGB")

@@ -23,7 +23,8 @@ RULES_TEXT = (
 def fleet_groups(conn: sqlite3.Connection, as_of: str) -> dict:
     """Группы состояний на as_of из общей проекции reduce, пакетное чтение."""
     rows = conn.execute(
-        "SELECT id, number FROM containers ORDER BY number"
+        "SELECT id, number FROM containers WHERE created_at <= ? ORDER BY number",
+        (as_of,),
     ).fetchall()
     groups = {key: [] for key in GROUP_ORDER}
     if not rows:

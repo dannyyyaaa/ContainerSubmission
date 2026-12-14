@@ -1,4 +1,5 @@
 """Задача 17: GET /summary — группы состояний, период затрат, расшифровка."""
+import datetime
 import io
 import re
 import subprocess
@@ -9,6 +10,7 @@ import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
+from app import auth
 from app.main import create_app
 from tools.accounts import create_accounts
 
@@ -44,14 +46,20 @@ def setup_park(tmp_path, key="t17", stage="assigned"):
     passwords = create_accounts(app.state.config["db_path"])
     dispatcher = TestClient(app)
     csrf_d = login(dispatcher, "dispatcher", passwords["dispatcher"])
-    data = (ROOT / "fixtures" / "demo.xlsx").read_bytes()
-    html = dispatcher.post(
-        "/imports/preview",
-        data={"csrf": csrf_d},
-        files={"file": ("demo.xlsx", data, "application/octet-stream")},
-    ).text
-    import_id = int(re.search(r"импорта №(\d+)", html).group(1))
-    dispatcher.post(f"/imports/{import_id}/confirm", data={"csrf": csrf_d})
+    # регистрация парка раньше срезов сводки: created_at <= as_of
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(
+            auth, "utcnow",
+            lambda: datetime.datetime(2026, 11, 30, tzinfo=datetime.timezone.utc),
+        )
+        data = (ROOT / "fixtures" / "demo.xlsx").read_bytes()
+        html = dispatcher.post(
+            "/imports/preview",
+            data={"csrf": csrf_d},
+            files={"file": ("demo.xlsx", data, "application/octet-stream")},
+        ).text
+        import_id = int(re.search(r"импорта №(\d+)", html).group(1))
+        dispatcher.post(f"/imports/{import_id}/confirm", data={"csrf": csrf_d})
     for kind, at, extra in (
         ("ARRIVED", "2026-12-01T08:00",
          {"location": "Терминал Север", "load": "empty", "condition": "ok"}),
@@ -231,6 +239,15 @@ def test_projection_matches_board(tmp_path):
     assert group_count(html, "repair") == 0
     early = get_summary(client, at="2026-12-01T08:30")
     assert re.search(r'data-group="in_use".*?' + NUMBER, early, re.DOTALL)
+
+
+def test_slice_before_registration_empty(tmp_path):
+    """Срез до регистрации парка: карточки с created_at > as_of не входят."""
+    app, passwords = setup_park(tmp_path, key="t17-g", stage="assigned")
+    client = TestClient(app)
+    login(client, "dispatcher", passwords["dispatcher"])
+    html = get_summary(client, at="2026-11-29T00:00")
+    assert "Всего контейнеров: 0. Сумма групп: 0." in html
 
 
 def test_access_rules(tmp_path):

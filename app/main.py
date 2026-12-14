@@ -51,6 +51,8 @@ def parse_rate_kop(value: str) -> int:
         rate = Decimal(value.strip())
     except (InvalidOperation, ValueError):
         raise events.EventError("ставка: нужно число в рублях")
+    if not rate.is_finite():
+        raise events.EventError("ставка: нужно конечное число в рублях")
     if rate < 0:
         raise events.EventError("ставка не может быть отрицательной")
     kop = rate * 100
@@ -342,6 +344,7 @@ def create_app(config: dict | None = None) -> FastAPI:
             conn.close()
         evts = [events.Event.from_row(r) for r in ev_rows]
         state = events.reduce(evts)
+        show_finance = user["role"] in ("manager", "accountant")
         returned = not state.rent_open and any(e.kind == "RETURNED" for e in evts)
         history = [
             {
@@ -404,6 +407,7 @@ def create_app(config: dict | None = None) -> FastAPI:
                     for action in ("issue", "return")
                 },
                 "repairs_list": repairs_list,
+                "show_finance": show_finance,
                 "repair_keys": {
                     action: secrets.token_urlsafe(16)
                     for action in ("start", "finish")
@@ -781,25 +785,27 @@ def create_app(config: dict | None = None) -> FastAPI:
                         reason=reason,
                         request_key=request_key,
                     )
-                    if stored_key is not None:
-                        linked = conn.execute(
-                            "SELECT id FROM inspections WHERE event_id = ?",
-                            (saved.id,),
-                        ).fetchone()
-                        if linked is None:
-                            conn.execute(
-                                "INSERT INTO inspections"
-                                " (event_id, description, photo_key, sha256)"
-                                " VALUES (?, ?, ?, ?)",
-                                (saved.id, description, stored_key, digest),
-                            )
-                            stored_key = None
+                    linked = conn.execute(
+                        "SELECT id FROM inspections WHERE event_id = ?",
+                        (saved.id,),
+                    ).fetchone()
+                    if linked is None:
+                        conn.execute(
+                            "INSERT INTO inspections"
+                            " (event_id, description, photo_key, sha256)"
+                            " VALUES (?, ?, ?, ?)",
+                            (saved.id, description, stored_key, digest),
+                        )
+                        stored_key = None
             except events.KeyConflictError as exc:
                 photos.drop_photo(cfg["photos_dir"], stored_key)
                 return HTMLResponse(str(exc), status_code=409)
             except events.EventError as exc:
                 photos.drop_photo(cfg["photos_dir"], stored_key)
                 return render_inspection(request, user, number, error=str(exc))
+            except Exception:
+                photos.drop_photo(cfg["photos_dir"], stored_key)
+                raise
         finally:
             conn.close()
         photos.drop_photo(cfg["photos_dir"], stored_key)

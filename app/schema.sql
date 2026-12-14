@@ -74,8 +74,8 @@ CREATE TABLE IF NOT EXISTS inspections (
     id INTEGER PRIMARY KEY,
     event_id INTEGER NOT NULL UNIQUE REFERENCES events(id),
     description TEXT NOT NULL,
-    photo_key TEXT NOT NULL,
-    sha256 TEXT NOT NULL
+    photo_key TEXT,
+    sha256 TEXT
 );
 
 CREATE TABLE IF NOT EXISTS repairs (

@@ -261,6 +261,23 @@ def test_photo_access_forbidden_for_other_roles(tmp_path):
     assert anon.get(f"/static/{key}").status_code == 404
 
 
+def test_healthy_inspection_without_photo_is_listed(tmp_path):
+    """Осмотр без дефекта и фото: запись в inspections и строка на странице."""
+    app, passwords, client, csrf = setup_returned(tmp_path)
+    response = post_inspection(
+        client, csrf, key="t13-healthy", description="без повреждений",
+        damaged=None, photo=None,
+    )
+    assert response.status_code == 303, response.text
+    rows = db_rows(app, "SELECT * FROM inspections")
+    assert len(rows) == 1
+    assert rows[0]["photo_key"] is None
+    assert rows[0]["sha256"] is None
+    page = client.get(f"/containers/{NUMBER}/inspection").text
+    assert "без повреждений" in page
+    assert photo_files(app) == []
+
+
 def test_post_inspection_forbidden_for_dispatcher(tmp_path):
     """Записывать осмотр может только терминал."""
     app, passwords, client, csrf = setup_returned(tmp_path)

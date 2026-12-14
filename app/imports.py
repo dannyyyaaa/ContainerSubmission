@@ -54,6 +54,28 @@ BOOK_SHEETS = {
 
 _CYRILLIC = re.compile(r"[А-Яа-яЁё]")
 
+# Обязательные заголовки колонок книги клиента (CONTRACT «Excel заказчика»),
+# индексы колонок от нуля: A=0, B=1, …
+BOOK_HEADERS = {
+    "terminal": {
+        1: "Номер", 2: "Сдача", 3: "Терминал", 4: "Забор", 5: "Дни",
+        6: "Загрузка", 7: "ТН/ЦМР", 8: "Комментарий",
+    },
+    "terms": {1: "Сдача под реп", 2: "Номер", 3: "Сдача", 4: "Дни"},
+    "repairs": {
+        0: "Номер", 1: "Дата", 2: "Собственник", 3: "Место",
+        4: "Стоимость", 5: "Повреждение", 6: "Расход",
+    },
+    "rent": {
+        1: "Номер", 2: "Тип", 3: "Город", 4: "Место", 7: "Забор",
+        12: "Дислокация", 13: "Место возврата", 14: "Возврат",
+    },
+    "rent_kld": {
+        1: "Номер", 2: "Тип", 3: "Место", 5: "Забор", 9: "Ставка",
+        10: "Рейс", 13: "Дислокация", 14: "Место возврата", 15: "Возврат",
+    },
+}
+
 
 class ImportError400(Exception):
     """Безопасный отказ с понятной причиной."""
@@ -235,11 +257,11 @@ def _mark_type_conflicts(rows: list[PreviewRow]) -> None:
 def _book_simple_sheet(ws, kind, rows, seen) -> None:
     """Листы с шапкой в строке 1 и фиксированной колонкой номера."""
     if kind == "terms":
-        head_col, num_col, type_col, price_col = 2, 2, None, None  # C
+        num_col, type_col, price_col = 2, None, None  # C
     elif kind == "repairs":
-        head_col, num_col, type_col, price_col = 0, 0, None, 4  # A, E
+        num_col, type_col, price_col = 0, None, 4  # A, E
     else:  # terminal, rent, rent_kld
-        head_col, num_col, type_col, price_col = 1, 1, None, None  # B
+        num_col, type_col, price_col = 1, None, None  # B
     if kind in ("rent", "rent_kld"):
         type_col = 2  # C
     for r_idx, row in enumerate(
@@ -254,9 +276,10 @@ def _book_simple_sheet(ws, kind, rows, seen) -> None:
             return _text(values[i]) if len(values) > i else ""
 
         if r_idx == 1:
-            ok = cell(head_col) == "Номер"
-            if kind in ("rent", "rent_kld"):
-                ok = ok and cell(2) == "Тип"
+            ok = all(
+                cell(col) == title
+                for col, title in BOOK_HEADERS[kind].items()
+            )
             if not ok:
                 rows.append(PreviewRow(
                     ws.title, 1, "", "", "", "SKIP",
