@@ -25,6 +25,27 @@
     <form action="/" method="get">
       <label for="q">Номер контейнера</label>
       <input type="text" id="q" name="q" value="{{ q }}" placeholder="Например, CSQU3054383">
+      <label for="location">Терминал</label>
+      <input type="text" id="location" name="location" value="{{ location }}" placeholder="Терминал Север">
+      <label for="status">Статус</label>
+      <select id="status" name="status">
+        <option value="">все</option>
+        {% for key, label in status_ru.items() %}
+        <option value="{{ key }}" {% if status == key %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+      <label for="load">Загрузка</label>
+      <select id="load" name="load">
+        <option value="">все</option>
+        <option value="empty" {% if load == "empty" %}selected{% endif %}>порожний</option>
+        <option value="laden" {% if load == "laden" %}selected{% endif %}>гружёный</option>
+      </select>
+      <label for="trip">Рейс</label>
+      <select id="trip" name="trip">
+        <option value="">все</option>
+        <option value="yes" {% if trip == "yes" %}selected{% endif %}>есть рейс</option>
+        <option value="no" {% if trip == "no" %}selected{% endif %}>без рейса</option>
+      </select>
       <button type="submit">Найти</button>
     </form>
     <section>
@@ -33,15 +54,18 @@
       <p>Найдено: {{ total }}. Страница {{ page }}.</p>
       <ul>
         {% for c in containers %}
-        <li class="container-item">{{ c["number"] }}{% if c["type"] %} — {{ c["type"] }}{% endif %}</li>
+        <li class="container-item">
+          <a href="/containers/{{ c["number"] }}">{{ c["number"] }}</a>{% if c["type"] %} — {{ c["type"] }}{% endif %}
+          — {{ status_ru[c["state"].status] }}{% if c["state"].location %}, {{ c["state"].location }}{% endif %}{% if c["state"].load %}, {{ load_ru[c["state"].load] }}{% endif %}{% if c["state"].trip %}, рейс {{ c["state"].trip }}{% endif %}
+        </li>
         {% endfor %}
       </ul>
       <nav class="pagination">
         {% if page > 1 %}
-        <a href="/?q={{ q }}&page={{ page - 1 }}">Назад</a>
+        <a href="/?q={{ q }}&location={{ location }}&status={{ status }}&load={{ load }}&trip={{ trip }}&page={{ page - 1 }}">Назад</a>
         {% endif %}
         {% if has_next %}
-        <a href="/?q={{ q }}&page={{ page + 1 }}">Вперёд</a>
+        <a href="/?q={{ q }}&location={{ location }}&status={{ status }}&load={{ load }}&trip={{ trip }}&page={{ page + 1 }}">Вперёд</a>
         {% endif %}
       </nav>
       {% else %}

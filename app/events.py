@@ -1,6 +1,6 @@
 import json
 import sqlite3
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from datetime import datetime, timezone
 from typing import Any, Optional
 
@@ -263,6 +263,18 @@ def reduce(events: list[Event], as_of: Optional[str] = None) -> State:
             continue
         _apply(state, event.kind, event.payload)
     return state
+
+
+def reduce_history(event_list: list[Event]) -> list[tuple[Event, State, State]]:
+    """История с состоянием до и после каждого события."""
+    ordered = sorted(event_list, key=lambda e: (e.occurred_at, e.id))
+    result = []
+    state = State()
+    for event in ordered:
+        before = replace(state)
+        _apply(state, event.kind, event.payload)
+        result.append((event, before, replace(state)))
+    return result
 
 
 def append(

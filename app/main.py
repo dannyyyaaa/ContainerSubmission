@@ -1,5 +1,7 @@
 import os
+import secrets
 import sqlite3
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from fastapi import FastAPI, File, Form, Request, UploadFile
@@ -7,9 +9,43 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import auth, db, imports, iso
+from . import auth, db, events, imports, iso
 
 BASE_DIR = Path(__file__).resolve().parent
+
+MSK = timezone(timedelta(hours=3))
+DISPATCHER_KINDS = ("ARRIVED", "ASSIGNED", "UNASSIGNED", "LOAD_SET")
+STATUS_RU = {
+    "unknown": "нет данных",
+    "idle": "простой",
+    "in_use": "в работе",
+    "damaged": "повреждён",
+    "repair": "в ремонте",
+}
+LOAD_RU = {"empty": "порожний", "laden": "гружёный"}
+
+
+def msk_to_utc(value: str) -> str:
+    dt = datetime.strptime(value, "%Y-%m-%dT%H:%M").replace(tzinfo=MSK)
+    return dt.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def to_msk(value: str) -> str:
+    dt = events.parse_utc(value)
+    return dt.astimezone(MSK).strftime("%d.%m.%Y %H:%M")
+
+
+def state_line(state: events.State) -> str:
+    parts = [STATUS_RU[state.status]]
+    if state.location:
+        parts.append(state.location)
+    if state.load:
+        parts.append(LOAD_RU.get(state.load, state.load))
+    if state.trip:
+        parts.append(f"рейс {state.trip}")
+    if state.rent_open and state.tenant:
+        parts.append(f"аренда {state.tenant}")
+    return ", ".join(parts)
 
 
 def create_app(config: dict | None = None) -> FastAPI:
@@ -100,8 +136,37 @@ def create_app(config: dict | None = None) -> FastAPI:
         response.delete_cookie(auth.SESSION_COOKIE)
         return response
 
+    def batch_states(conn, rows):
+        """Одна выборка событий на весь список, без запроса на каждый номер."""
+        ids = [r["id"] for r in rows]
+        states = {r["id"]: events.State() for r in rows}
+        if not ids:
+            return states
+        marks = ",".join("?" * len(ids))
+        ev_rows = conn.execute(
+            f"SELECT * FROM events WHERE container_id IN ({marks})"
+            " ORDER BY occurred_at, id",
+            ids,
+        ).fetchall()
+        by_container: dict[int, list] = {}
+        for row in ev_rows:
+            by_container.setdefault(row["container_id"], []).append(
+                events.Event.from_row(row)
+            )
+        for cid, evs in by_container.items():
+            states[cid] = events.reduce(evs)
+        return states
+
     @app.get("/", response_class=HTMLResponse)
-    def index(request: Request, q: str | None = None, page: int = 1):
+    def index(
+        request: Request,
+        q: str | None = None,
+        location: str = "",
+        status: str = "",
+        load: str = "",
+        trip: str = "",
+        page: int = 1,
+    ):
         user = current_user(request)
         if user is None:
             return login_redirect()
@@ -112,28 +177,166 @@ def create_app(config: dict | None = None) -> FastAPI:
             where = "WHERE number LIKE ? ESCAPE '\\'" if norm else ""
             pattern = norm.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
             params = (pattern,) if norm else ()
-            total = conn.execute(
-                f"SELECT COUNT(*) FROM containers {where}", params
-            ).fetchone()[0]
             rows = conn.execute(
-                f"SELECT number, type FROM containers {where}"
-                " ORDER BY number LIMIT 50 OFFSET ?",
-                params + (imports.PAGE_SIZE * (page - 1),),
+                f"SELECT id, number, type FROM containers {where} ORDER BY number",
+                params,
             ).fetchall()
+            states = batch_states(conn, rows)
         finally:
             conn.close()
+        items = []
+        needle = location.strip().lower()
+        for r in rows:
+            st = states[r["id"]]
+            if needle and needle not in (st.location or "").lower():
+                continue
+            if status and st.status != status:
+                continue
+            if load and st.load != load:
+                continue
+            if trip == "yes" and st.trip is None:
+                continue
+            if trip == "no" and st.trip is not None:
+                continue
+            items.append({"number": r["number"], "type": r["type"], "state": st})
+        total = len(items)
+        start = imports.PAGE_SIZE * (page - 1)
+        page_items = items[start : start + imports.PAGE_SIZE]
         return templates.TemplateResponse(
             request,
             "index.html",
             {
-                "containers": rows,
+                "containers": page_items,
                 "user": user,
                 "csrf": user["csrf"],
                 "q": q or "",
+                "location": location,
+                "status": status,
+                "load": load,
+                "trip": trip,
+                "status_ru": STATUS_RU,
+                "load_ru": LOAD_RU,
                 "page": page,
                 "total": total,
                 "has_next": imports.PAGE_SIZE * page < total,
             },
+        )
+
+    def render_card(request, user, number, error=None, ok=None):
+        conn = db.connect(cfg["db_path"])
+        try:
+            container = conn.execute(
+                "SELECT id, number, type FROM containers WHERE number = ?",
+                (iso.normalize(number),),
+            ).fetchone()
+            if container is None:
+                return HTMLResponse("Контейнер не найден", status_code=404)
+            ev_rows = conn.execute(
+                "SELECT e.*, u.login AS actor FROM events e"
+                " JOIN users u ON u.id = e.actor_id"
+                " WHERE e.container_id = ? ORDER BY e.occurred_at, e.id",
+                (container["id"],),
+            ).fetchall()
+        finally:
+            conn.close()
+        evts = [events.Event.from_row(r) for r in ev_rows]
+        state = events.reduce(evts)
+        history = [
+            {
+                "id": ev.id,
+                "kind": ev.kind,
+                "at": to_msk(ev.occurred_at),
+                "actor": r["actor"],
+                "reason": ev.reason,
+                "before": state_line(before),
+                "after": state_line(after),
+            }
+            for (ev, before, after), r in zip(
+                events.reduce_history(evts), ev_rows
+            )
+        ]
+        return templates.TemplateResponse(
+            request,
+            "container.html",
+            {
+                "user": user,
+                "csrf": user["csrf"],
+                "container": container,
+                "state": state,
+                "state_ru": STATUS_RU[state.status],
+                "load_ru": LOAD_RU.get(state.load, state.load or "—"),
+                "history": history,
+                "error": error,
+                "ok": ok,
+                "kinds": DISPATCHER_KINDS,
+                "keys": {kind: secrets.token_urlsafe(16) for kind in DISPATCHER_KINDS},
+            },
+        )
+
+    @app.get("/containers/{number}", response_class=HTMLResponse)
+    def container_card(request: Request, number: str, ok: str | None = None):
+        user = current_user(request)
+        if user is None:
+            return login_redirect()
+        return render_card(request, user, number, ok=ok)
+
+    @app.post("/containers/{number}/events", response_class=HTMLResponse)
+    async def container_event(request: Request, number: str):
+        user = current_user(request)
+        if user is None:
+            return login_redirect()
+        if require_role(user, "dispatcher"):
+            return HTMLResponse("Доступ запрещён", status_code=403)
+        form = await request.form()
+        if not auth.check_csrf(user, form.get("csrf")):
+            return HTMLResponse("Неверный CSRF-токен", status_code=403)
+        kind = str(form.get("kind", ""))
+        if kind not in DISPATCHER_KINDS:
+            return HTMLResponse(
+                "Диспетчеру доступны только события: "
+                + ", ".join(DISPATCHER_KINDS),
+                status_code=400,
+            )
+        try:
+            occurred_at = msk_to_utc(str(form.get("occurred_at", "")))
+        except ValueError:
+            return render_card(request, user, number, error="Неверное время события")
+        data: dict = {}
+        if kind in ("ARRIVED", "LOAD_SET"):
+            data["load"] = str(form.get("load", ""))
+        if kind == "ARRIVED":
+            data["location"] = str(form.get("location", ""))
+            data["condition"] = str(form.get("condition", ""))
+        if kind == "ASSIGNED":
+            data["trip"] = str(form.get("trip", ""))
+        reason = str(form.get("reason", "")).strip() or None
+        request_key = str(form.get("request_key", "")).strip() or None
+        conn = db.connect(cfg["db_path"])
+        try:
+            container = conn.execute(
+                "SELECT id FROM containers WHERE number = ?",
+                (iso.normalize(number),),
+            ).fetchone()
+            if container is None:
+                return HTMLResponse("Контейнер не найден", status_code=404)
+            try:
+                with db.operation(conn):
+                    events.append(
+                        conn,
+                        container["id"],
+                        kind,
+                        occurred_at,
+                        user["id"],
+                        data,
+                        reason=reason,
+                        request_key=request_key,
+                    )
+            except events.EventError as exc:
+                return render_card(request, user, number, error=str(exc))
+        finally:
+            conn.close()
+        return RedirectResponse(
+            f"/containers/{iso.normalize(number)}?ok={kind}", status_code=303
         )
 
     @app.get("/import", response_class=HTMLResponse)

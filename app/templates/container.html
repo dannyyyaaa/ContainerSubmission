@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ container["number"] }} — Где мой контейнер?</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header>
+    <h1>Контейнер {{ container["number"] }}</h1>
+    <nav>
+      <a href="/">Доска</a>
+      {% if user["role"] == "dispatcher" %}
+      <a href="/import">Импорт реестра</a>
+      {% endif %}
+    </nav>
+    <form action="/logout" method="post">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <span>{{ user["login"] }}</span>
+      <button type="submit">Выйти</button>
+    </form>
+  </header>
+  <main>
+    {% if ok %}
+    <p class="ok">Событие {{ ok }} записано.</p>
+    {% endif %}
+    {% if error %}
+    <p class="error">Ошибка: {{ error }}</p>
+    {% endif %}
+    <section>
+      <h2>Текущее состояние</h2>
+      <p>
+        Тип: {{ container["type"] or "—" }}<br>
+        Статус: {{ state_ru }}<br>
+        Терминал: {{ state.location or "—" }}<br>
+        Загрузка: {{ load_ru }}<br>
+        Рейс: {{ state.trip or "—" }}<br>
+        Арендатор: {{ state.tenant or "—" }}
+      </p>
+    </section>
+    {% if user["role"] == "dispatcher" %}
+    <section>
+      <h2>Новое событие</h2>
+      {% macro time_reason(key) %}
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <input type="hidden" name="request_key" value="{{ key }}">
+      <label>Время (Москва)
+        <input type="datetime-local" name="occurred_at" required>
+      </label>
+      <label>Причина
+        <input type="text" name="reason">
+      </label>
+      {% endmacro %}
+      <form action="/containers/{{ container["number"] }}/events" method="post" class="event-form">
+        {{ time_reason(keys["ARRIVED"]) }}
+        <input type="hidden" name="kind" value="ARRIVED">
+        <label>Терминал <input type="text" name="location" required></label>
+        <label>Загрузка
+          <select name="load"><option value="empty">порожний</option><option value="laden">гружёный</option></select>
+        </label>
+        <label>Состояние
+          <select name="condition"><option value="ok">исправен</option><option value="damaged">повреждён</option></select>
+        </label>
+        <button type="submit">Прибыл (ARRIVED)</button>
+      </form>
+      <form action="/containers/{{ container["number"] }}/events" method="post" class="event-form">
+        {{ time_reason(keys["ASSIGNED"]) }}
+        <input type="hidden" name="kind" value="ASSIGNED">
+        <label>Рейс <input type="text" name="trip" required placeholder="TR-204"></label>
+        <button type="submit">Назначить (ASSIGNED)</button>
+      </form>
+      <form action="/containers/{{ container["number"] }}/events" method="post" class="event-form">
+        {{ time_reason(keys["UNASSIGNED"]) }}
+        <input type="hidden" name="kind" value="UNASSIGNED">
+        <button type="submit">Снять назначение (UNASSIGNED)</button>
+      </form>
+      <form action="/containers/{{ container["number"] }}/events" method="post" class="event-form">
+        {{ time_reason(keys["LOAD_SET"]) }}
+        <input type="hidden" name="kind" value="LOAD_SET">
+        <label>Загрузка
+          <select name="load"><option value="empty">порожний</option><option value="laden">гружёный</option></select>
+        </label>
+        <button type="submit">Загрузка (LOAD_SET)</button>
+      </form>
+    </section>
+    {% endif %}
+    <section>
+      <h2>История</h2>
+      {% if history %}
+      <table>
+        <thead>
+          <tr><th>Время (Москва)</th><th>Событие</th><th>Автор</th><th>Причина</th><th>До</th><th>После</th></tr>
+        </thead>
+        <tbody>
+          {% for h in history %}
+          <tr class="history-row">
+            <td>{{ h["at"] }}</td>
+            <td>{{ h["kind"] }}</td>
+            <td>{{ h["actor"] }}</td>
+            <td>{{ h["reason"] or "—" }}</td>
+            <td>{{ h["before"] }}</td>
+            <td>{{ h["after"] }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% else %}
+      <p>Событий пока нет.</p>
+      {% endif %}
+    </section>
+  </main>
+</body>
+</html>
