@@ -247,25 +247,20 @@
     <section class="card">
       <h2>История</h2>
       {% if history %}
-      <div class="table-wrap">
-      <table>
-        <thead>
-          <tr><th>Время (Москва)</th><th>Событие</th><th>Автор</th><th>Причина</th><th>До</th><th>После</th></tr>
-        </thead>
-        <tbody>
-          {% for h in history %}
-          <tr class="history-row" id="event-{{ h["id"] }}">
-            <td>{{ h["at"] }}</td>
-            <td>{{ h["kind"] }}</td>
-            <td>{{ h["actor"] }}</td>
-            <td>{{ h["reason"] or "—" }}</td>
-            <td>{{ h["before"] }}</td>
-            <td>{{ h["after"] }}</td>
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-      </div>
+      <ol class="timeline">
+        {% for h in history %}
+        <li class="history-row" id="event-{{ h["id"] }}">
+          <div class="timeline-head">
+            <span class="timeline-kind">{{ msg.OK_KIND_RU.get(h["kind"], h["kind"]) | capitalize }}</span>
+            <span class="timeline-code mono">{{ h["kind"] }}</span>
+            <time class="timeline-time mono">{{ h["at"] }}</time>
+          </div>
+          <p class="timeline-meta">Автор: {{ h["actor"] }}. Причина: {{ h["reason"] or "—" }}.</p>
+          <p class="timeline-diff"><span class="diff-label">До:</span> {{ h["before"] }}
+            <span aria-hidden="true">→</span> <span class="diff-label">После:</span> {{ h["after"] }}</p>
+        </li>
+        {% endfor %}
+      </ol>
       {% else %}
       <p class="empty">{{ msg.EMPTY_STATES["history"] }}</p>
       {% endif %}

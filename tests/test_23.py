@@ -1,4 +1,4 @@
-"""Тёмная дизайн-система и KPI-панель парка на доске."""
+"""Светлая дизайн-система и KPI-панель парка на доске."""
 import re
 import subprocess
 import sys
@@ -51,11 +51,16 @@ def import_demo(client):
     return csrf
 
 
-def test_dark_theme_css():
-    assert "--bg: #070c16" in CSS
+def test_light_theme_css():
+    assert "--bg: #f4f4f5" in CSS
+    assert "--surface: #ffffff" in CSS
     assert ".stat" in CSS
     assert ".stats" in CSS
-    assert "backdrop-filter" in CSS
+    # тёмная тема, стеклянные панели и анимации запрещены заданием
+    assert "#070c16" not in CSS
+    assert "backdrop-filter" not in CSS
+    assert "@keyframes" not in CSS
+    assert "transition" not in CSS
     # прежние гарантии задачи 20 сохранены
     assert "min-height: 44px" in CSS
     assert ":focus-visible" in CSS

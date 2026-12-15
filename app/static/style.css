@@ -1,35 +1,41 @@
-/* «Где мой контейнер?» — тёмная дизайн-система «Портовая ночь».
-   Своя палитра: глубокий синий фон, причальные огни — циан и бирюза.
-   Только системные шрифты, без внешних ресурсов, CDN и телеметрии. */
+/* «Где мой контейнер?» — светлая дизайн-система.
+   Ориентир — чистые карточки и таблицы в духе shadcn/ui dashboard:
+   белые панели на светло-сером фоне, тонкие рамки, один основной цвет
+   действия, цвет только в метках статусов (всегда с текстовой подписью).
+   Только системные шрифты, без внешних ресурсов, CDN, анимаций и телеметрии. */
 
 :root {
-  --bg: #070c16;
-  --bg-soft: #0b1220;
-  --surface: #101a2c;
-  --surface-2: #152138;
-  --surface-glass: rgba(21, 33, 56, 0.72);
-  --ink: #e8eef7;
-  --muted: #8fa0b8;
-  --line: #22304a;
-  --line-soft: #1a2740;
-  --accent: #22d3ee;
-  --accent-2: #2dd4bf;
-  --accent-ink: #04222b;
-  --accent-soft: rgba(34, 211, 238, 0.12);
-  --danger: #fb7185;
-  --danger-soft: rgba(251, 113, 133, 0.12);
-  --ok: #34d399;
-  --ok-soft: rgba(52, 211, 153, 0.12);
-  --warn: #fbbf24;
-  --warn-soft: rgba(251, 191, 36, 0.12);
-  --info: #60a5fa;
-  --info-soft: rgba(96, 165, 250, 0.12);
-  --neutral: #94a3b8;
-  --neutral-soft: rgba(148, 163, 184, 0.12);
-  --radius: 16px;
-  --radius-sm: 10px;
-  --shadow: 0 8px 28px rgba(2, 8, 20, 0.55);
-  --glow: 0 0 0 1px rgba(34, 211, 238, 0.25), 0 6px 24px rgba(34, 211, 238, 0.18);
+  --bg: #f4f4f5;
+  --surface: #ffffff;
+  --surface-soft: #fafafa;
+  --ink: #18181b;
+  --muted: #71717a;
+  --line: #e4e4e7;
+  --line-strong: #d4d4d8;
+  --primary: #18181b;
+  --primary-hover: #27272a;
+  --primary-ink: #fafafa;
+  --accent: #1d4ed8;
+  --accent-soft: #eff6ff;
+  --accent-line: #bfdbfe;
+  --danger: #b91c1c;
+  --danger-soft: #fef2f2;
+  --danger-line: #fecaca;
+  --ok: #15803d;
+  --ok-soft: #f0fdf4;
+  --ok-line: #bbf7d0;
+  --warn: #b45309;
+  --warn-soft: #fffbeb;
+  --warn-line: #fde68a;
+  --info: #1d4ed8;
+  --info-soft: #eff6ff;
+  --info-line: #bfdbfe;
+  --neutral: #52525b;
+  --neutral-soft: #f4f4f5;
+  --neutral-line: #e4e4e7;
+  --radius: 10px;
+  --radius-sm: 8px;
+  --shadow: 0 1px 2px rgba(24, 24, 27, 0.06);
 }
 
 * {
@@ -42,17 +48,12 @@ body {
   font-size: 16px;
   line-height: 1.45;
   color: var(--ink);
-  background:
-    radial-gradient(1100px 480px at 85% -10%, rgba(45, 212, 191, 0.10), transparent 60%),
-    radial-gradient(900px 420px at 5% 0%, rgba(34, 211, 238, 0.09), transparent 55%),
-    radial-gradient(1200px 700px at 50% 115%, rgba(129, 140, 248, 0.07), transparent 60%),
-    var(--bg);
-  background-attachment: fixed;
+  background: var(--bg);
   min-height: 100vh;
 }
 
 ::selection {
-  background: rgba(34, 211, 238, 0.35);
+  background: var(--accent-line);
 }
 
 /* моноширинные номера контейнеров и рейсов: считываются мгновенно */
@@ -62,15 +63,14 @@ body {
   letter-spacing: 0.02em;
 }
 
-/* --- Шапка приложения: липкая стеклянная панель ---------------------------- */
+/* --- Шапка приложения: липкая белая панель --------------------------------- */
 
 header.appbar {
   position: sticky;
   top: 0;
   z-index: 20;
-  background: rgba(9, 15, 28, 0.82);
-  backdrop-filter: blur(14px);
-  border-bottom: 1px solid var(--line-soft);
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
   padding: 0.55rem 1.2rem;
   display: flex;
   flex-wrap: wrap;
@@ -88,18 +88,17 @@ header.appbar {
   width: 30px;
   height: 30px;
   flex: none;
-  border-radius: 9px;
-  background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  border-radius: 8px;
+  background: var(--primary);
   position: relative;
-  box-shadow: 0 4px 14px rgba(34, 211, 238, 0.4);
 }
 
 .brand-mark::after {
   content: "";
   position: absolute;
   inset: 8px;
-  border-radius: 4px;
-  border: 2px solid rgba(4, 34, 43, 0.85);
+  border-radius: 3px;
+  border: 2px solid var(--primary-ink);
   border-top-color: transparent;
 }
 
@@ -124,7 +123,7 @@ nav a {
   padding: 0 0.9rem;
   text-decoration: none;
   font-weight: 550;
-  border-radius: 999px;
+  border-radius: var(--radius-sm);
 }
 
 nav a:hover {
@@ -133,8 +132,9 @@ nav a:hover {
 }
 
 nav a.active {
-  color: var(--accent);
-  background: var(--accent-soft);
+  color: var(--ink);
+  background: var(--neutral-soft);
+  box-shadow: inset 0 0 0 1px var(--line);
 }
 
 header form.appbar-user {
@@ -145,7 +145,7 @@ header form.appbar-user {
 }
 
 .user-chip {
-  background: var(--surface-2);
+  background: var(--neutral-soft);
   border: 1px solid var(--line);
   border-radius: 999px;
   padding: 0.35rem 0.9rem;
@@ -163,9 +163,8 @@ main {
 }
 
 section.card {
-  background: var(--surface-glass);
-  backdrop-filter: blur(10px);
-  border: 1px solid var(--line-soft);
+  background: var(--surface);
+  border: 1px solid var(--line);
   border-radius: var(--radius);
   box-shadow: var(--shadow);
   padding: 1.2rem 1.4rem 1.4rem;
@@ -178,16 +177,14 @@ section.card h2 {
   font-weight: 700;
   letter-spacing: 0.01em;
   padding-bottom: 0.7rem;
-  border-bottom: 1px solid var(--line-soft);
+  border-bottom: 1px solid var(--line);
 }
 
 section.card h3 {
   margin: 0.2rem 0 0.5rem;
   font-size: 0.9rem;
   font-weight: 650;
-  color: var(--accent-2);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
+  color: var(--ink);
 }
 
 .hint {
@@ -208,9 +205,8 @@ section.card h3 {
 .stat {
   display: block;
   text-decoration: none;
-  background: var(--surface-glass);
-  backdrop-filter: blur(10px);
-  border: 1px solid var(--line-soft);
+  background: var(--surface);
+  border: 1px solid var(--line);
   border-radius: var(--radius);
   box-shadow: var(--shadow);
   padding: 0.9rem 1.1rem;
@@ -219,8 +215,8 @@ section.card h3 {
 }
 
 a.stat:hover {
-  border-color: var(--line);
-  transform: translateY(-2px);
+  border-color: var(--line-strong);
+  box-shadow: 0 2px 8px rgba(24, 24, 27, 0.08);
 }
 
 .stat-label {
@@ -241,7 +237,7 @@ a.stat:hover {
   font-variant-numeric: tabular-nums;
 }
 
-.stat-accent .stat-value { color: var(--accent); }
+.stat-accent .stat-value { color: var(--ink); }
 .stat-ok .stat-value { color: var(--ok); }
 .stat-info .stat-value { color: var(--info); }
 .stat-warn .stat-value { color: var(--warn); }
@@ -277,20 +273,19 @@ select {
   font: inherit;
   font-weight: 450;
   color: var(--ink);
-  background: var(--bg-soft);
-  border: 1px solid var(--line);
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
   border-radius: var(--radius-sm);
-  color-scheme: dark;
 }
 
 input::placeholder {
-  color: #5d6c85;
+  color: #a1a1aa;
 }
 
 input:focus,
 select:focus {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px rgba(34, 211, 238, 0.18);
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px rgba(24, 24, 27, 0.12);
   outline: none;
 }
 
@@ -298,7 +293,7 @@ input[type="checkbox"] {
   width: 1.3rem;
   height: 1.3rem;
   margin-top: 0.4rem;
-  accent-color: var(--accent);
+  accent-color: var(--primary);
 }
 
 input[type="file"] {
@@ -311,10 +306,10 @@ input[type="file"]::file-selector-button {
   min-height: 36px;
   margin-right: 0.8rem;
   padding: 0.2rem 0.9rem;
-  border: none;
-  border-radius: 8px;
-  background: var(--accent-soft);
-  color: var(--accent);
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--neutral-soft);
+  color: var(--ink);
   cursor: pointer;
 }
 
@@ -330,33 +325,28 @@ a.button {
   min-width: 44px;
   font: inherit;
   font-weight: 650;
-  background: linear-gradient(135deg, var(--accent), var(--accent-2));
-  color: var(--accent-ink);
-  border: none;
+  background: var(--primary);
+  color: var(--primary-ink);
+  border: 1px solid var(--primary);
   border-radius: var(--radius-sm);
   cursor: pointer;
   text-decoration: none;
   text-align: center;
-  box-shadow: 0 4px 16px rgba(34, 211, 238, 0.28);
 }
 
 button:hover,
 a.button:hover {
-  filter: brightness(1.12);
-  box-shadow: var(--glow);
+  background: var(--primary-hover);
 }
 
 .btn-secondary {
-  background: transparent;
-  color: var(--accent);
-  border: 1px solid rgba(34, 211, 238, 0.45);
-  box-shadow: none;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--line-strong);
 }
 
 .btn-secondary:hover {
-  background: var(--accent-soft);
-  box-shadow: none;
-  filter: none;
+  background: var(--neutral-soft);
 }
 
 /* видимый фокус для клавиатурной навигации */
@@ -386,8 +376,8 @@ a.button:hover {
 }
 
 .event-form {
-  border: 1px solid var(--line-soft);
-  background: var(--bg-soft);
+  border: 1px solid var(--line);
+  background: var(--surface-soft);
   padding: 1rem 1.1rem;
   border-radius: var(--radius);
   margin-bottom: 1rem;
@@ -401,9 +391,9 @@ a.button:hover {
 
 .ok {
   background: var(--ok-soft);
-  border: 1px solid rgba(52, 211, 153, 0.35);
+  border: 1px solid var(--ok-line);
   border-left: 4px solid var(--ok);
-  color: #b8f5dd;
+  color: var(--ok);
   padding: 0.75rem 1rem;
   border-radius: var(--radius-sm);
   margin-bottom: 1rem;
@@ -411,9 +401,9 @@ a.button:hover {
 
 .error {
   background: var(--danger-soft);
-  border: 1px solid rgba(251, 113, 133, 0.35);
+  border: 1px solid var(--danger-line);
   border-left: 4px solid var(--danger);
-  color: #ffd4da;
+  color: var(--danger);
   padding: 0.75rem 1rem;
   border-radius: var(--radius-sm);
   margin-bottom: 1rem;
@@ -424,20 +414,26 @@ a.button:hover {
   font-size: 1.15rem;
 }
 
+.error .button {
+  background: var(--surface);
+  color: var(--danger);
+  border-color: var(--danger-line);
+}
+
 .empty {
   background: var(--neutral-soft);
-  border: 1px solid rgba(148, 163, 184, 0.3);
+  border: 1px solid var(--neutral-line);
   border-left: 4px solid var(--neutral);
-  color: #c6d0de;
+  color: var(--neutral);
   padding: 0.75rem 1rem;
   border-radius: var(--radius-sm);
 }
 
 .loading {
   background: var(--warn-soft);
-  border: 1px solid rgba(251, 191, 36, 0.35);
+  border: 1px solid var(--warn-line);
   border-left: 4px solid var(--warn);
-  color: #ffe9b3;
+  color: var(--warn);
   padding: 0.75rem 1rem;
   border-radius: var(--radius-sm);
 }
@@ -469,11 +465,11 @@ a.button:hover {
   padding: 0.4rem 1.1rem;
 }
 
-.st-repair { background: var(--warn-soft); color: var(--warn); border-color: rgba(251, 191, 36, 0.35); }
-.st-in_use { background: var(--info-soft); color: var(--info); border-color: rgba(96, 165, 250, 0.35); }
-.st-damaged { background: var(--danger-soft); color: var(--danger); border-color: rgba(251, 113, 133, 0.35); }
-.st-idle { background: var(--ok-soft); color: var(--ok); border-color: rgba(52, 211, 153, 0.35); }
-.st-unknown { background: var(--neutral-soft); color: var(--neutral); border-color: rgba(148, 163, 184, 0.3); }
+.st-repair { background: var(--warn-soft); color: var(--warn); border-color: var(--warn-line); }
+.st-in_use { background: var(--info-soft); color: var(--info); border-color: var(--info-line); }
+.st-damaged { background: var(--danger-soft); color: var(--danger); border-color: var(--danger-line); }
+.st-idle { background: var(--ok-soft); color: var(--ok); border-color: var(--ok-line); }
+.st-unknown { background: var(--neutral-soft); color: var(--neutral); border-color: var(--neutral-line); }
 
 /* точка-индикатор там, где нужна компактная метка */
 .badge {
@@ -504,23 +500,22 @@ a.button:hover {
   align-items: center;
   min-height: 44px;
   padding: 0 1rem;
-  background: var(--bg-soft);
-  border: 1px solid var(--line);
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
   border-radius: 999px;
-  color: var(--accent);
+  color: var(--ink);
   text-decoration: none;
   font-weight: 550;
 }
 
 .chip-filter:hover {
-  background: var(--accent-soft);
-  border-color: rgba(34, 211, 238, 0.45);
+  background: var(--neutral-soft);
 }
 
 .chip-filter.active {
-  background: var(--accent-soft);
-  border-color: var(--accent);
-  box-shadow: 0 0 0 1px rgba(34, 211, 238, 0.25);
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--primary-ink);
 }
 
 .result-count {
@@ -543,18 +538,18 @@ a.button:hover {
 
 .table-wrap {
   overflow-x: auto;
-  border: 1px solid var(--line-soft);
+  border: 1px solid var(--line);
   border-radius: var(--radius-sm);
 }
 
 table {
   border-collapse: collapse;
   width: 100%;
-  background: transparent;
+  background: var(--surface);
 }
 
 th, td {
-  border-bottom: 1px solid var(--line-soft);
+  border-bottom: 1px solid var(--line);
   padding: 0.6rem 0.8rem;
   text-align: left;
   vertical-align: top;
@@ -565,14 +560,14 @@ thead th {
   text-transform: uppercase;
   letter-spacing: 0.07em;
   color: var(--muted);
-  background: var(--bg-soft);
-  border-bottom: 1px solid var(--line);
+  background: var(--surface-soft);
+  border-bottom: 1px solid var(--line-strong);
   position: sticky;
   top: 0;
 }
 
 tbody tr:hover {
-  background: rgba(34, 211, 238, 0.05);
+  background: var(--surface-soft);
 }
 
 tbody tr:last-child td {
@@ -596,7 +591,7 @@ td.count {
 
 .row-check_digit td,
 .row-duplicate td {
-  border-bottom: 1px solid rgba(251, 191, 36, 0.45);
+  border-bottom: 1px solid var(--warn-line);
 }
 
 /* --- Карточка контейнера ---------------------------------------------------------- */
@@ -607,7 +602,7 @@ td.count {
   align-items: center;
   gap: 0.6rem 1rem;
   padding-bottom: 0.8rem;
-  border-bottom: 1px solid var(--line-soft);
+  border-bottom: 1px solid var(--line);
   margin-bottom: 0.9rem;
 }
 
@@ -616,10 +611,7 @@ td.count {
   font-size: 1.7rem;
   font-weight: 750;
   letter-spacing: 0.03em;
-  background: linear-gradient(90deg, var(--accent), var(--accent-2));
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+  color: var(--ink);
 }
 
 .facts {
@@ -631,8 +623,8 @@ td.count {
 
 .facts div {
   min-width: 0;
-  background: var(--bg-soft);
-  border: 1px solid var(--line-soft);
+  background: var(--surface-soft);
+  border: 1px solid var(--line);
   border-radius: var(--radius-sm);
   padding: 0.55rem 0.8rem;
 }
@@ -662,6 +654,82 @@ td.count {
   border: 0;
 }
 
+/* --- Таймлайн истории событий ------------------------------------------------------ */
+
+ol.timeline {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+li.history-row {
+  position: relative;
+  padding: 0.2rem 0 1rem 1.6rem;
+  border-left: 2px solid var(--line-strong);
+  margin-left: 0.45rem;
+}
+
+li.history-row:last-child {
+  border-left-color: transparent;
+  padding-bottom: 0.2rem;
+}
+
+li.history-row::before {
+  content: "";
+  position: absolute;
+  left: -0.5rem;
+  top: 0.45rem;
+  width: 0.8rem;
+  height: 0.8rem;
+  border-radius: 50%;
+  background: var(--surface);
+  border: 2px solid var(--accent);
+}
+
+li.history-row:target {
+  background: var(--accent-soft);
+  border-radius: var(--radius-sm);
+}
+
+.timeline-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.3rem 0.8rem;
+}
+
+.timeline-kind {
+  font-weight: 650;
+}
+
+.timeline-code {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.timeline-time {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.timeline-meta {
+  margin: 0.2rem 0 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.timeline-diff {
+  margin: 0.25rem 0 0;
+  font-size: 0.95rem;
+}
+
+.diff-label {
+  color: var(--muted);
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
 /* --- Начисления и заглушка «1С:Фреш» ----------------------------------------------- */
 
 .charge {
@@ -669,8 +737,8 @@ td.count {
 }
 
 .charge-fresh {
-  border: 1px dashed rgba(251, 191, 36, 0.55);
-  background: rgba(251, 191, 36, 0.06);
+  border: 1px dashed var(--warn-line);
+  background: var(--warn-soft);
   border-radius: var(--radius-sm);
   padding: 0.8rem 1rem;
   margin: 0.5rem 0 1rem;
@@ -683,7 +751,7 @@ td.count {
   font-weight: 700;
   font-size: 0.85rem;
   padding: 0.3rem 0.8rem;
-  border: 1px dashed rgba(251, 191, 36, 0.55);
+  border: 1px dashed var(--warn-line);
   border-radius: var(--radius-sm);
   margin: 0 0 0.5rem;
 }
@@ -701,9 +769,9 @@ td.count {
 
 .rules {
   background: var(--accent-soft);
-  border: 1px solid rgba(34, 211, 238, 0.3);
+  border: 1px solid var(--accent-line);
   border-left: 4px solid var(--accent);
-  color: #bfeef8;
+  color: var(--ink);
   padding: 0.75rem 1rem;
   border-radius: var(--radius-sm);
 }
@@ -744,17 +812,16 @@ details.numbers-list summary {
   align-items: center;
   min-height: 44px;
   padding: 0 1.1rem;
-  background: var(--bg-soft);
-  border: 1px solid var(--line);
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
   border-radius: var(--radius-sm);
-  color: var(--accent);
+  color: var(--ink);
   text-decoration: none;
   font-weight: 550;
 }
 
 .pagination a:hover {
-  background: var(--accent-soft);
-  border-color: rgba(34, 211, 238, 0.45);
+  background: var(--neutral-soft);
 }
 
 /* --- Страница входа ---------------------------------------------------------------------- */
@@ -769,10 +836,9 @@ details.numbers-list summary {
 .login-card {
   width: 100%;
   max-width: 24rem;
-  background: var(--surface-glass);
-  backdrop-filter: blur(12px);
-  border: 1px solid var(--line-soft);
-  border-radius: 20px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 16px;
   box-shadow: var(--shadow);
   padding: 1.8rem 1.8rem 2rem;
 }
