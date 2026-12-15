@@ -40,6 +40,10 @@
         </label>
         <button type="submit">Предпросмотр</button>
       </form>
+      <form method="post" action="/imports/sample">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <button type="submit">Попробовать на примере</button>
+      </form>
     </section>
   </main>
 </body>

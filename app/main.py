@@ -1032,6 +1032,29 @@ def create_app(config: dict | None = None) -> FastAPI:
             conn.close()
         return RedirectResponse(f"/imports/{import_id}", status_code=303)
 
+    @app.post("/imports/sample", response_class=HTMLResponse)
+    async def imports_sample(request: Request, csrf: str = Form(...)):
+        """Пример реестра из памяти через обычный предпросмотр, без файла на диске."""
+        user = current_user(request)
+        if user is None:
+            return login_redirect()
+        if require_role(user, "dispatcher"):
+            return HTMLResponse(
+                messages.forbidden("импорт реестра и книги клиента", ("dispatcher",)),
+                status_code=403,
+            )
+        if not auth.check_csrf(user, csrf):
+            return HTMLResponse("Неверный CSRF-токен", status_code=403)
+        data = imports.sample_registry_bytes()
+        rows = imports.parse_registry(data)
+        conn = db.connect(cfg["db_path"])
+        try:
+            with db.operation(conn):
+                import_id = imports.save_import(conn, data, rows, user["id"])
+        finally:
+            conn.close()
+        return RedirectResponse(f"/imports/{import_id}", status_code=303)
+
     @app.get("/imports/{import_id}", response_class=HTMLResponse)
     def imports_show(request: Request, import_id: int, created: int | None = None):
         user = current_user(request)

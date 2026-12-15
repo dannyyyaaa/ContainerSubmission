@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from typing import Optional
 
-from openpyxl import load_workbook
+from openpyxl import Workbook, load_workbook
 
 from . import auth, iso
 
@@ -77,6 +77,28 @@ BOOK_HEADERS = {
         10: "Рейс", 13: "Дислокация", 14: "Место возврата", 15: "Возврат",
     },
 }
+
+
+def sample_registry_bytes() -> bytes:
+    """Пример реестра в памяти: 10 строк — 8 верных, 1 неверная цифра, 1 дубль.
+
+    Файл на диске не создаётся.
+    """
+    numbers = ["CSQU3054383"]
+    for i in range(1, 8):
+        base = f"ABCU{i:06d}"
+        numbers.append(base + str(iso.expected_check_digit(base)))
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Реестр"
+    ws.append(["Номер", "Тип"])
+    for number in numbers:
+        ws.append([number, "40HC"])
+    ws.append(["CSQU3054384", "40HC"])    # неверная контрольная цифра
+    ws.append(["csqu 305438-3", "40HC"])  # дубль первой строки
+    buf = io.BytesIO()
+    wb.save(buf)
+    return buf.getvalue()
 
 
 class ImportError400(Exception):
