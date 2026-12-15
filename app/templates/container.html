@@ -10,7 +10,7 @@
   <header>
     <h1>Контейнер {{ container["number"] }}</h1>
     <nav>
-      <a href="/">Доска</a>
+      <a href="/" class="active" aria-current="page">Доска</a>
       {% if user["role"] == "dispatcher" %}
       <a href="/import">Импорт реестра</a>
       {% endif %}
@@ -38,7 +38,7 @@
       <h2>Текущее состояние</h2>
       <p>
         Тип: {{ container["type"] or "—" }}<br>
-        Статус: {{ status_word }}<br>
+        <span class="badge st-{{ state.status }}" aria-hidden="true"></span> Статус: {{ status_word }}<br>
         Терминал: {{ state.location or "—" }}<br>
         Загрузка: {{ load_word }}<br>
         Рейс: {{ state.trip or "—" }}<br>
@@ -54,9 +54,12 @@
       <label>{{ msg.LABELS["time_msk"] }}
         <input type="datetime-local" name="occurred_at" required>
       </label>
-      <label>{{ msg.LABELS["reason"] }}
-        <input type="text" name="reason">
-      </label>
+      <details class="reason">
+        <summary>Добавить причину</summary>
+        <label>Причина (необязательно)
+          <input type="text" name="reason">
+        </label>
+      </details>
       {% endmacro %}
       <form action="/containers/{{ container["number"] }}/events" method="post" class="event-form">
         {{ time_reason(keys["ARRIVED"]) }}
@@ -104,7 +107,10 @@
         <label>{{ msg.LABELS["tenant"] }} <input type="text" name="tenant" required placeholder="ООО «Демо»"></label>
         <label>{{ msg.LABELS["rate"] }} <input type="text" name="rate" required placeholder="1500.00"></label>
         <label>{{ msg.LABELS["free_days"] }} <input type="number" name="free_days" min="0" step="1" value="0" required></label>
-        <label>Причина <input type="text" name="reason"></label>
+        <details class="reason">
+          <summary>Добавить причину</summary>
+          <label>Причина (необязательно) <input type="text" name="reason"></label>
+        </details>
         <button type="submit">{{ msg.BUTTONS["issue"] }}</button>
       </form>
       <form action="/containers/{{ container["number"] }}/rent" method="post" class="event-form">
@@ -118,7 +124,10 @@
         <label>{{ msg.LABELS["load"] }}
           <select name="load"><option value="empty">{{ msg.LOAD_WORDS["empty"] }}</option><option value="laden">{{ msg.LOAD_WORDS["laden"] }}</option></select>
         </label>
-        <label>Причина <input type="text" name="reason"></label>
+        <details class="reason">
+          <summary>Добавить причину</summary>
+          <label>Причина (необязательно) <input type="text" name="reason"></label>
+        </details>
         <button type="submit">{{ msg.BUTTONS["return"] }}</button>
       </form>
     </section>
@@ -134,7 +143,10 @@
           <input type="datetime-local" name="occurred_at" required>
         </label>
         <label>{{ msg.LABELS["contractor"] }} <input type="text" name="contractor" required placeholder="ДемоСервис"></label>
-        <label>Причина <input type="text" name="reason"></label>
+        <details class="reason">
+          <summary>Добавить причину</summary>
+          <label>Причина (необязательно) <input type="text" name="reason"></label>
+        </details>
         <button type="submit">{{ msg.BUTTONS["repair_start"] }}</button>
       </form>
       <form action="/containers/{{ container["number"] }}/repair" method="post" class="event-form">
@@ -145,7 +157,10 @@
           <input type="datetime-local" name="occurred_at" required>
         </label>
         <label>{{ msg.LABELS["cost"] }} <input type="text" name="cost" required placeholder="3200.00"></label>
-        <label>Причина <input type="text" name="reason"></label>
+        <details class="reason">
+          <summary>Добавить причину</summary>
+          <label>Причина (необязательно) <input type="text" name="reason"></label>
+        </details>
         <button type="submit">{{ msg.BUTTONS["repair_finish"] }}</button>
       </form>
     </section>

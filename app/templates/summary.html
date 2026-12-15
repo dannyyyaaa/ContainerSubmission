@@ -11,6 +11,7 @@
     <h1>Сводка парка</h1>
     <nav>
       <a href="/">Поиск</a>
+      <a href="/summary" class="active" aria-current="page">Сводка</a>
       {% if user["role"] == "dispatcher" %}
       <a href="/import">Импорт реестра</a>
       {% endif %}
@@ -23,7 +24,7 @@
   </header>
   <main>
     <p class="rules">{{ rules }}</p>
-    <form action="/summary" method="get">
+    <form action="/summary" method="get" class="filter-form">
       <label for="at">Момент среза (Москва)</label>
       <input type="datetime-local" id="at" name="at" value="{{ at }}">
       <label for="start">Начало периода затрат</label>
@@ -46,10 +47,15 @@
             <th>{{ label }}</th>
             <td class="count">{{ groups[key] | length }}</td>
             <td class="numbers">
-              {% for number in groups[key] %}
-              <a href="/containers/{{ number }}">{{ number }}</a>{% if not loop.last %}, {% endif %}
+              {% if groups[key] %}
+              <details class="numbers-list">
+                <summary>Показать номера</summary>
+                {% for number in groups[key] %}
+                <a href="/containers/{{ number }}">{{ number }}</a>{% if not loop.last %}, {% endif %}
+                {% endfor %}
+              </details>
               {% else %}—
-              {% endfor %}
+              {% endif %}
             </td>
           </tr>
           {% endfor %}

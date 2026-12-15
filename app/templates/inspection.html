@@ -11,7 +11,7 @@
     <h1>Осмотр контейнера {{ container["number"] }}</h1>
     <nav>
       <a href="/">Доска</a>
-      <a href="/containers/{{ container["number"] }}">Карточка</a>
+      <a href="/containers/{{ container["number"] }}" class="active" aria-current="page">Карточка</a>
     </nav>
     <form action="/logout" method="post">
       <input type="hidden" name="csrf" value="{{ csrf }}">
@@ -42,7 +42,10 @@
         <label>Фото дефекта (JPEG или PNG, до 5 МБ)
           <input type="file" name="photo" accept="image/*" capture="environment">
         </label>
-        <label>Причина <input type="text" name="reason"></label>
+        <details class="reason">
+          <summary>Добавить причину</summary>
+          <label>Причина (необязательно) <input type="text" name="reason"></label>
+        </details>
         <button type="submit">Записать осмотр (INSPECTED)</button>
       </form>
     </section>

@@ -10,7 +10,7 @@
   <header>
     <h1>Где мой контейнер?</h1>
     <nav>
-      <a href="/">Поиск</a>
+      <a href="/" class="active" aria-current="page">Поиск</a>
       <a href="/summary">Сводка</a>
       {% if user["role"] == "dispatcher" %}
       <a href="/import">Импорт реестра</a>
@@ -23,7 +23,7 @@
     </form>
   </header>
   <main>
-    <form action="/" method="get">
+    <form action="/" method="get" class="filter-form">
       <label for="q">Номер контейнера</label>
       <input type="text" id="q" name="q" value="{{ q }}" placeholder="Например, CSQU3054383">
       <label for="location">Терминал</label>
@@ -57,7 +57,7 @@
         {% for c in containers %}
         <li class="container-item">
           <a href="/containers/{{ c["number"] }}">{{ c["number"] }}</a>{% if c["type"] %} — {{ c["type"] }}{% endif %}
-          — {{ status_ru[c["state"].status] }}{% if c["state"].location %}, {{ c["state"].location }}{% endif %}{% if c["state"].load %}, {{ load_ru[c["state"].load] }}{% endif %}{% if c["state"].trip %}, рейс {{ c["state"].trip }}{% endif %}
+          — <span class="badge st-{{ c["state"].status }}" aria-hidden="true"></span> {{ status_ru[c["state"].status] }}{% if c["state"].location %}, {{ c["state"].location }}{% endif %}{% if c["state"].load %}, {{ load_ru[c["state"].load] }}{% endif %}{% if c["state"].trip %}, рейс {{ c["state"].trip }}{% endif %}
         </li>
         {% endfor %}
       </ul>
