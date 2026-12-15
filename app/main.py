@@ -12,8 +12,8 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 from . import (
-    auth, billing, db, events, exchange, fresh, imports, iso, photos, repairs,
-    summary,
+    auth, billing, db, events, exchange, fresh, imports, iso, messages, photos,
+    repairs, summary,
 )
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -242,6 +242,8 @@ def create_app(config: dict | None = None) -> FastAPI:
                 "load": load,
                 "trip": trip,
                 "status_ru": STATUS_RU,
+                "status_words": messages.STATUS_WORDS,
+                "load_words": messages.LOAD_WORDS,
                 "load_ru": LOAD_RU,
                 "page": page,
                 "total": total,
@@ -314,7 +316,7 @@ def create_app(config: dict | None = None) -> FastAPI:
             },
         )
 
-    def render_card(request, user, number, error=None, ok=None):
+    def render_card(request, user, number, error=None, ok=None, status_code=200):
         conn = db.connect(cfg["db_path"])
         try:
             container = conn.execute(
@@ -394,11 +396,20 @@ def create_app(config: dict | None = None) -> FastAPI:
                 "container": container,
                 "state": state,
                 "state_ru": STATUS_RU[state.status],
+                "status_word": messages.STATUS_WORDS[state.status],
+                "load_word": messages.LOAD_WORDS.get(
+                    state.load, state.load or "—"
+                ),
+                "msg": messages,
                 "load_ru": LOAD_RU.get(state.load, state.load or "—"),
                 "history": history,
                 "charges": charges,
                 "error": error,
-                "ok": ok,
+                "ok": (
+                    messages.ok_message(ok)
+                    if ok in messages.OK_KIND_RU
+                    else ok
+                ) if ok else None,
                 "kinds": DISPATCHER_KINDS,
                 "keys": {kind: secrets.token_urlsafe(16) for kind in DISPATCHER_KINDS},
                 "returned": returned,
@@ -413,6 +424,7 @@ def create_app(config: dict | None = None) -> FastAPI:
                     for action in ("start", "finish")
                 },
             },
+            status_code=status_code,
         )
 
     @app.get("/containers/{number}", response_class=HTMLResponse)
@@ -422,14 +434,18 @@ def create_app(config: dict | None = None) -> FastAPI:
         user = current_user(request)
         if user is None:
             return login_redirect()
-        return render_card(request, user, number, error=error, ok=ok)
+        refusal = messages.refusal_from_error(error, number=iso.normalize(number)) if error else None
+        return render_card(request, user, number, error=refusal, ok=ok)
 
     async def charge_exchange(request: Request, charge_id: int, action: str):
         user = current_user(request)
         if user is None:
             return login_redirect()
         if require_role(user, "accountant"):
-            return HTMLResponse("Доступ запрещён", status_code=403)
+            return HTMLResponse(
+                messages.forbidden("обмен со счетами в заглушке 1С:Фреш", ("accountant",)),
+                status_code=403,
+            )
         form = await request.form()
         if not auth.check_csrf(user, form.get("csrf")):
             return HTMLResponse("Неверный CSRF-токен", status_code=403)
@@ -474,7 +490,13 @@ def create_app(config: dict | None = None) -> FastAPI:
         if user is None:
             return login_redirect()
         if require_role(user, "dispatcher"):
-            return HTMLResponse("Доступ запрещён", status_code=403)
+            return HTMLResponse(
+                messages.forbidden(
+                    "ввод событий движения (прибытие, рейс, загрузка)",
+                    ("dispatcher",),
+                ),
+                status_code=403,
+            )
         form = await request.form()
         if not auth.check_csrf(user, form.get("csrf")):
             return HTMLResponse("Неверный CSRF-токен", status_code=403)
@@ -488,7 +510,13 @@ def create_app(config: dict | None = None) -> FastAPI:
         try:
             occurred_at = msk_to_utc(str(form.get("occurred_at", "")))
         except ValueError:
-            return render_card(request, user, number, error="Неверное время события")
+            return render_card(
+                request, user, number,
+                error=messages.refusal_from_error(
+                    "Неверное время события: укажите дату и время по Москве.",
+                    number=iso.normalize(number),
+                ),
+            )
         data: dict = {}
         if kind in ("ARRIVED", "LOAD_SET"):
             data["load"] = str(form.get("load", ""))
@@ -519,10 +547,19 @@ def create_app(config: dict | None = None) -> FastAPI:
                         reason=reason,
                         request_key=request_key,
                     )
-            except events.KeyConflictError as exc:
-                return HTMLResponse(str(exc), status_code=409)
+            except events.KeyConflictError:
+                return render_card(
+                    request, user, number,
+                    error=messages.refusal_duplicate_key(iso.normalize(number)),
+                    status_code=409,
+                )
             except events.EventError as exc:
-                return render_card(request, user, number, error=str(exc))
+                return render_card(
+                    request, user, number,
+                    error=messages.refusal_from_error(
+                        str(exc), number=iso.normalize(number)
+                    ),
+                )
         finally:
             conn.close()
         return RedirectResponse(
@@ -535,7 +572,10 @@ def create_app(config: dict | None = None) -> FastAPI:
         if user is None:
             return login_redirect()
         if require_role(user, "manager"):
-            return HTMLResponse("Доступ запрещён", status_code=403)
+            return HTMLResponse(
+                messages.forbidden("выдача и возврат аренды", ("manager",)),
+                status_code=403,
+            )
         form = await request.form()
         if not auth.check_csrf(user, form.get("csrf")):
             return HTMLResponse("Неверный CSRF-токен", status_code=403)
@@ -545,7 +585,13 @@ def create_app(config: dict | None = None) -> FastAPI:
         try:
             occurred_at = msk_to_utc(str(form.get("occurred_at", "")))
         except ValueError:
-            return render_card(request, user, number, error="Неверное время события")
+            return render_card(
+                request, user, number,
+                error=messages.refusal_from_error(
+                    "Неверное время события: укажите дату и время по Москве.",
+                    number=iso.normalize(number),
+                ),
+            )
         try:
             if action == "issue":
                 kind = "ISSUED"
@@ -565,7 +611,12 @@ def create_app(config: dict | None = None) -> FastAPI:
                     "load": str(form.get("load", "")),
                 }
         except events.EventError as exc:
-            return render_card(request, user, number, error=str(exc))
+            return render_card(
+                request, user, number,
+                error=messages.refusal_from_error(
+                    str(exc), number=iso.normalize(number)
+                ),
+            )
         reason = str(form.get("reason", "")).strip() or None
         request_key = str(form.get("request_key", "")).strip() or None
         conn = db.connect(cfg["db_path"])
@@ -591,10 +642,19 @@ def create_app(config: dict | None = None) -> FastAPI:
                     if kind == "RETURNED":
                         issue_event = billing.latest_issue(conn, container["id"])
                         billing.record_charge(conn, issue_event, saved)
-            except events.KeyConflictError as exc:
-                return HTMLResponse(str(exc), status_code=409)
+            except events.KeyConflictError:
+                return render_card(
+                    request, user, number,
+                    error=messages.refusal_duplicate_key(iso.normalize(number)),
+                    status_code=409,
+                )
             except events.EventError as exc:
-                return render_card(request, user, number, error=str(exc))
+                return render_card(
+                    request, user, number,
+                    error=messages.refusal_from_error(
+                        str(exc), number=iso.normalize(number)
+                    ),
+                )
         finally:
             conn.close()
         return RedirectResponse(
@@ -607,7 +667,10 @@ def create_app(config: dict | None = None) -> FastAPI:
         if user is None:
             return login_redirect()
         if require_role(user, "terminal"):
-            return HTMLResponse("Доступ запрещён", status_code=403)
+            return HTMLResponse(
+                messages.forbidden("осмотр, начало и завершение ремонта", ("terminal",)),
+                status_code=403,
+            )
         form = await request.form()
         if not auth.check_csrf(user, form.get("csrf")):
             return HTMLResponse("Неверный CSRF-токен", status_code=403)
@@ -617,7 +680,13 @@ def create_app(config: dict | None = None) -> FastAPI:
         try:
             occurred_at = msk_to_utc(str(form.get("occurred_at", "")))
         except ValueError:
-            return render_card(request, user, number, error="Неверное время события")
+            return render_card(
+                request, user, number,
+                error=messages.refusal_from_error(
+                    "Неверное время события: укажите дату и время по Москве.",
+                    number=iso.normalize(number),
+                ),
+            )
         try:
             cost_kop = None
             contractor = None
@@ -628,7 +697,12 @@ def create_app(config: dict | None = None) -> FastAPI:
             else:
                 cost_kop = repairs.parse_cost_kop(str(form.get("cost", "")))
         except events.EventError as exc:
-            return render_card(request, user, number, error=str(exc))
+            return render_card(
+                request, user, number,
+                error=messages.refusal_from_error(
+                    str(exc), number=iso.normalize(number)
+                ),
+            )
         reason = str(form.get("reason", "")).strip() or None
         request_key = str(form.get("request_key", "")).strip() or None
         conn = db.connect(cfg["db_path"])
@@ -661,10 +735,19 @@ def create_app(config: dict | None = None) -> FastAPI:
                             reason=reason,
                             request_key=request_key,
                         )
-            except events.KeyConflictError as exc:
-                return HTMLResponse(str(exc), status_code=409)
+            except events.KeyConflictError:
+                return render_card(
+                    request, user, number,
+                    error=messages.refusal_duplicate_key(iso.normalize(number)),
+                    status_code=409,
+                )
             except events.EventError as exc:
-                return render_card(request, user, number, error=str(exc))
+                return render_card(
+                    request, user, number,
+                    error=messages.refusal_from_error(
+                        str(exc), number=iso.normalize(number)
+                    ),
+                )
         finally:
             conn.close()
         return RedirectResponse(
@@ -717,7 +800,10 @@ def create_app(config: dict | None = None) -> FastAPI:
         if user is None:
             return login_redirect()
         if require_role(user, "terminal", "dispatcher"):
-            return HTMLResponse("Доступ запрещён", status_code=403)
+            return HTMLResponse(
+                messages.forbidden("просмотр осмотров и фото", ("terminal", "dispatcher")),
+                status_code=403,
+            )
         return render_inspection(request, user, number)
 
     @app.post("/containers/{number}/inspection", response_class=HTMLResponse)
@@ -726,7 +812,10 @@ def create_app(config: dict | None = None) -> FastAPI:
         if user is None:
             return login_redirect()
         if require_role(user, "terminal"):
-            return HTMLResponse("Доступ запрещён", status_code=403)
+            return HTMLResponse(
+                messages.forbidden("осмотр, начало и завершение ремонта", ("terminal",)),
+                status_code=403,
+            )
         form = await request.form()
         if not auth.check_csrf(user, form.get("csrf")):
             return HTMLResponse("Неверный CSRF-токен", status_code=403)
@@ -797,9 +886,14 @@ def create_app(config: dict | None = None) -> FastAPI:
                             (saved.id, description, stored_key, digest),
                         )
                         stored_key = None
-            except events.KeyConflictError as exc:
+            except events.KeyConflictError:
                 photos.drop_photo(cfg["photos_dir"], stored_key)
-                return HTMLResponse(str(exc), status_code=409)
+                return HTMLResponse(
+                    messages.refusal_page(
+                        messages.refusal_duplicate_key(iso.normalize(number))
+                    ),
+                    status_code=409,
+                )
             except events.EventError as exc:
                 photos.drop_photo(cfg["photos_dir"], stored_key)
                 return render_inspection(request, user, number, error=str(exc))
@@ -819,7 +913,10 @@ def create_app(config: dict | None = None) -> FastAPI:
         if user is None:
             return login_redirect()
         if require_role(user, "terminal", "dispatcher"):
-            return HTMLResponse("Доступ запрещён", status_code=403)
+            return HTMLResponse(
+                messages.forbidden("просмотр осмотров и фото", ("terminal", "dispatcher")),
+                status_code=403,
+            )
         if not photos.KEY_RE.match(key):
             return HTMLResponse("Фото не найдено", status_code=404)
         conn = db.connect(cfg["db_path"])
@@ -840,7 +937,10 @@ def create_app(config: dict | None = None) -> FastAPI:
         if user is None:
             return login_redirect()
         if require_role(user, "dispatcher"):
-            return HTMLResponse("Доступ запрещён", status_code=403)
+            return HTMLResponse(
+                messages.forbidden("импорт реестра и книги клиента", ("dispatcher",)),
+                status_code=403,
+            )
         return templates.TemplateResponse(
             request, "import.html", {"user": user, "csrf": user["csrf"]}
         )
@@ -851,7 +951,10 @@ def create_app(config: dict | None = None) -> FastAPI:
         if user is None:
             return login_redirect()
         if require_role(user, "dispatcher"):
-            return HTMLResponse("Доступ запрещён", status_code=403)
+            return HTMLResponse(
+                messages.forbidden("импорт реестра и книги клиента", ("dispatcher",)),
+                status_code=403,
+            )
         path = BASE_DIR.parent / "fixtures" / "demo.xlsx"
         if not path.is_file():
             return HTMLResponse("Пример не найден", status_code=404)
@@ -872,7 +975,10 @@ def create_app(config: dict | None = None) -> FastAPI:
         if user is None:
             return login_redirect()
         if require_role(user, "dispatcher"):
-            return HTMLResponse("Доступ запрещён", status_code=403)
+            return HTMLResponse(
+                messages.forbidden("импорт реестра и книги клиента", ("dispatcher",)),
+                status_code=403,
+            )
         if not auth.check_csrf(user, csrf):
             return HTMLResponse("Неверный CSRF-токен", status_code=403)
         if profile not in (imports.PROFILE_REGISTRY, imports.PROFILE_BOOK):
@@ -905,7 +1011,10 @@ def create_app(config: dict | None = None) -> FastAPI:
         if user is None:
             return login_redirect()
         if require_role(user, "dispatcher"):
-            return HTMLResponse("Доступ запрещён", status_code=403)
+            return HTMLResponse(
+                messages.forbidden("импорт реестра и книги клиента", ("dispatcher",)),
+                status_code=403,
+            )
         conn = db.connect(cfg["db_path"])
         try:
             imp = conn.execute(
@@ -916,6 +1025,9 @@ def create_app(config: dict | None = None) -> FastAPI:
             shown = imports.read_rows(conn, import_id)
         finally:
             conn.close()
+        for row in shown:
+            if row["result"] == "CHECK_DIGIT":
+                row["reason"] = messages.check_digit_reason(row["expected_digit"])
         return templates.TemplateResponse(
             request,
             "import_preview.html",
@@ -936,7 +1048,10 @@ def create_app(config: dict | None = None) -> FastAPI:
         if user is None:
             return login_redirect()
         if require_role(user, "dispatcher"):
-            return HTMLResponse("Доступ запрещён", status_code=403)
+            return HTMLResponse(
+                messages.forbidden("импорт реестра и книги клиента", ("dispatcher",)),
+                status_code=403,
+            )
         if not auth.check_csrf(user, csrf):
             return HTMLResponse("Неверный CSRF-токен", status_code=403)
         conn = db.connect(cfg["db_path"])

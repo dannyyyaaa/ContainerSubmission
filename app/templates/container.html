@@ -23,18 +23,24 @@
   </header>
   <main>
     {% if ok %}
-    <p class="ok" role="status">Событие {{ ok }} записано.</p>
+    <p class="ok" role="status">{{ ok }}</p>
     {% endif %}
     {% if error %}
-    <p class="error" role="alert">Ошибка: {{ error }}</p>
+    <div class="error" role="alert">
+      <p>Действие не выполнено. Причина: {{ error.reason }}</p>
+      <p>Что сделать сначала: {{ error.next_step }}</p>
+      {% if error.action_url %}
+      <p><a class="button" href="{{ error.action_url }}">{{ error.action_label }}</a></p>
+      {% endif %}
+    </div>
     {% endif %}
     <section>
       <h2>Текущее состояние</h2>
       <p>
         Тип: {{ container["type"] or "—" }}<br>
-        Статус: {{ state_ru }}<br>
+        Статус: {{ status_word }}<br>
         Терминал: {{ state.location or "—" }}<br>
-        Загрузка: {{ load_ru }}<br>
+        Загрузка: {{ load_word }}<br>
         Рейс: {{ state.trip or "—" }}<br>
         Арендатор: {{ state.tenant or "—" }}
       </p>
@@ -45,43 +51,43 @@
       {% macro time_reason(key) %}
       <input type="hidden" name="csrf" value="{{ csrf }}">
       <input type="hidden" name="request_key" value="{{ key }}">
-      <label>Время (Москва)
+      <label>{{ msg.LABELS["time_msk"] }}
         <input type="datetime-local" name="occurred_at" required>
       </label>
-      <label>Причина
+      <label>{{ msg.LABELS["reason"] }}
         <input type="text" name="reason">
       </label>
       {% endmacro %}
       <form action="/containers/{{ container["number"] }}/events" method="post" class="event-form">
         {{ time_reason(keys["ARRIVED"]) }}
         <input type="hidden" name="kind" value="ARRIVED">
-        <label>Терминал <input type="text" name="location" required></label>
-        <label>Загрузка
-          <select name="load"><option value="empty">порожний</option><option value="laden">гружёный</option></select>
+        <label>{{ msg.LABELS["terminal"] }} <input type="text" name="location" required></label>
+        <label>{{ msg.LABELS["load"] }}
+          <select name="load"><option value="empty">{{ msg.LOAD_WORDS["empty"] }}</option><option value="laden">{{ msg.LOAD_WORDS["laden"] }}</option></select>
         </label>
-        <label>Состояние
+        <label>{{ msg.LABELS["condition"] }}
           <select name="condition"><option value="ok">исправен</option><option value="damaged">повреждён</option></select>
         </label>
-        <button type="submit">Прибыл (ARRIVED)</button>
+        <button type="submit">{{ msg.BUTTONS["arrived"] }}</button>
       </form>
       <form action="/containers/{{ container["number"] }}/events" method="post" class="event-form">
         {{ time_reason(keys["ASSIGNED"]) }}
         <input type="hidden" name="kind" value="ASSIGNED">
-        <label>Рейс <input type="text" name="trip" required placeholder="TR-204"></label>
-        <button type="submit">Назначить (ASSIGNED)</button>
+        <label>{{ msg.LABELS["trip"] }} <input type="text" name="trip" required placeholder="TR-204"></label>
+        <button type="submit">{{ msg.BUTTONS["assigned"] }}</button>
       </form>
       <form action="/containers/{{ container["number"] }}/events" method="post" class="event-form">
         {{ time_reason(keys["UNASSIGNED"]) }}
         <input type="hidden" name="kind" value="UNASSIGNED">
-        <button type="submit">Снять назначение (UNASSIGNED)</button>
+        <button type="submit">{{ msg.BUTTONS["unassigned"] }}</button>
       </form>
       <form action="/containers/{{ container["number"] }}/events" method="post" class="event-form">
         {{ time_reason(keys["LOAD_SET"]) }}
         <input type="hidden" name="kind" value="LOAD_SET">
-        <label>Загрузка
-          <select name="load"><option value="empty">порожний</option><option value="laden">гружёный</option></select>
+        <label>{{ msg.LABELS["load"] }}
+          <select name="load"><option value="empty">{{ msg.LOAD_WORDS["empty"] }}</option><option value="laden">{{ msg.LOAD_WORDS["laden"] }}</option></select>
         </label>
-        <button type="submit">Загрузка (LOAD_SET)</button>
+        <button type="submit">{{ msg.BUTTONS["load_set"] }}</button>
       </form>
     </section>
     {% endif %}
@@ -92,28 +98,28 @@
         <input type="hidden" name="csrf" value="{{ csrf }}">
         <input type="hidden" name="request_key" value="{{ rent_keys["issue"] }}">
         <input type="hidden" name="action" value="issue">
-        <label>Время выдачи (Москва)
+        <label>{{ msg.LABELS["time_msk"] }} (выдача)
           <input type="datetime-local" name="occurred_at" required>
         </label>
-        <label>Арендатор <input type="text" name="tenant" required placeholder="ООО «Демо»"></label>
-        <label>Ставка, руб./сутки <input type="text" name="rate" required placeholder="1500.00"></label>
-        <label>Бесплатных дней <input type="number" name="free_days" min="0" step="1" value="0" required></label>
+        <label>{{ msg.LABELS["tenant"] }} <input type="text" name="tenant" required placeholder="ООО «Демо»"></label>
+        <label>{{ msg.LABELS["rate"] }} <input type="text" name="rate" required placeholder="1500.00"></label>
+        <label>{{ msg.LABELS["free_days"] }} <input type="number" name="free_days" min="0" step="1" value="0" required></label>
         <label>Причина <input type="text" name="reason"></label>
-        <button type="submit">Выдать (ISSUED)</button>
+        <button type="submit">{{ msg.BUTTONS["issue"] }}</button>
       </form>
       <form action="/containers/{{ container["number"] }}/rent" method="post" class="event-form">
         <input type="hidden" name="csrf" value="{{ csrf }}">
         <input type="hidden" name="request_key" value="{{ rent_keys["return"] }}">
         <input type="hidden" name="action" value="return">
-        <label>Время возврата (Москва)
+        <label>{{ msg.LABELS["time_msk"] }} (возврат)
           <input type="datetime-local" name="occurred_at" required>
         </label>
-        <label>Терминал <input type="text" name="location" required></label>
-        <label>Загрузка
-          <select name="load"><option value="empty">порожний</option><option value="laden">гружёный</option></select>
+        <label>{{ msg.LABELS["terminal"] }} <input type="text" name="location" required></label>
+        <label>{{ msg.LABELS["load"] }}
+          <select name="load"><option value="empty">{{ msg.LOAD_WORDS["empty"] }}</option><option value="laden">{{ msg.LOAD_WORDS["laden"] }}</option></select>
         </label>
         <label>Причина <input type="text" name="reason"></label>
-        <button type="submit">Вернуть (RETURNED)</button>
+        <button type="submit">{{ msg.BUTTONS["return"] }}</button>
       </form>
     </section>
     {% endif %}
@@ -124,23 +130,23 @@
         <input type="hidden" name="csrf" value="{{ csrf }}">
         <input type="hidden" name="request_key" value="{{ repair_keys["start"] }}">
         <input type="hidden" name="action" value="start">
-        <label>Время начала (Москва)
+        <label>{{ msg.LABELS["time_msk"] }} (начало)
           <input type="datetime-local" name="occurred_at" required>
         </label>
-        <label>Подрядчик <input type="text" name="contractor" required placeholder="ДемоСервис"></label>
+        <label>{{ msg.LABELS["contractor"] }} <input type="text" name="contractor" required placeholder="ДемоСервис"></label>
         <label>Причина <input type="text" name="reason"></label>
-        <button type="submit">Начать ремонт (REPAIR_STARTED)</button>
+        <button type="submit">{{ msg.BUTTONS["repair_start"] }}</button>
       </form>
       <form action="/containers/{{ container["number"] }}/repair" method="post" class="event-form">
         <input type="hidden" name="csrf" value="{{ csrf }}">
         <input type="hidden" name="request_key" value="{{ repair_keys["finish"] }}">
         <input type="hidden" name="action" value="finish">
-        <label>Время завершения (Москва)
+        <label>{{ msg.LABELS["time_msk"] }} (завершение)
           <input type="datetime-local" name="occurred_at" required>
         </label>
-        <label>Стоимость, руб. <input type="text" name="cost" required placeholder="3200.00"></label>
+        <label>{{ msg.LABELS["cost"] }} <input type="text" name="cost" required placeholder="3200.00"></label>
         <label>Причина <input type="text" name="reason"></label>
-        <button type="submit">Завершить ремонт (REPAIR_FINISHED)</button>
+        <button type="submit">{{ msg.BUTTONS["repair_finish"] }}</button>
       </form>
     </section>
     {% endif %}
@@ -228,7 +234,7 @@
       </table>
       </div>
       {% else %}
-      <p class="empty">Событий пока нет.</p>
+      <p class="empty">{{ msg.EMPTY_STATES["history"] }}</p>
       {% endif %}
     </section>
   </main>

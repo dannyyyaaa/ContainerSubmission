@@ -31,15 +31,15 @@
       <label for="status">Статус</label>
       <select id="status" name="status">
         <option value="">все</option>
-        {% for key, label in status_ru.items() %}
+        {% for key, label in status_words.items() %}
         <option value="{{ key }}" {% if status == key %}selected{% endif %}>{{ label }}</option>
         {% endfor %}
       </select>
       <label for="load">Загрузка</label>
       <select id="load" name="load">
         <option value="">все</option>
-        <option value="empty" {% if load == "empty" %}selected{% endif %}>порожний</option>
-        <option value="laden" {% if load == "laden" %}selected{% endif %}>гружёный</option>
+        <option value="empty" {% if load == "empty" %}selected{% endif %}>{{ load_words["empty"] }}</option>
+        <option value="laden" {% if load == "laden" %}selected{% endif %}>{{ load_words["laden"] }}</option>
       </select>
       <label for="trip">Рейс</label>
       <select id="trip" name="trip">
