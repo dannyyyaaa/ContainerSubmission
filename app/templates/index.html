@@ -7,8 +7,11 @@
   <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-  <header>
-    <h1>Где мой контейнер?</h1>
+  <header class="appbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true"></span>
+      <h1>Где мой контейнер?</h1>
+    </div>
     <nav>
       <a href="/" class="active" aria-current="page">Поиск</a>
       <a href="/summary">Сводка</a>
@@ -16,51 +19,78 @@
       <a href="/import">Импорт реестра</a>
       {% endif %}
     </nav>
-    <form action="/logout" method="post">
+    <form action="/logout" method="post" class="appbar-user">
       <input type="hidden" name="csrf" value="{{ csrf }}">
-      <span>{{ user["login"] }}</span>
-      <button type="submit">Выйти</button>
+      <span class="user-chip">{{ user["login"] }} · {{ msg.ROLE_RU[user["role"]] }}</span>
+      <button type="submit" class="btn-secondary">Выйти</button>
     </form>
   </header>
   <main>
-    <form action="/" method="get" class="filter-form">
-      <label for="q">Номер контейнера</label>
-      <input type="text" id="q" name="q" value="{{ q }}" placeholder="Например, CSQU3054383">
-      <label for="location">Терминал</label>
-      <input type="text" id="location" name="location" value="{{ location }}" placeholder="Терминал Север">
-      <label for="status">Статус</label>
-      <select id="status" name="status">
-        <option value="">все</option>
-        {% for key, label in status_words.items() %}
-        <option value="{{ key }}" {% if status == key %}selected{% endif %}>{{ label }}</option>
-        {% endfor %}
-      </select>
-      <label for="load">Загрузка</label>
-      <select id="load" name="load">
-        <option value="">все</option>
-        <option value="empty" {% if load == "empty" %}selected{% endif %}>{{ load_words["empty"] }}</option>
-        <option value="laden" {% if load == "laden" %}selected{% endif %}>{{ load_words["laden"] }}</option>
-      </select>
-      <label for="trip">Рейс</label>
-      <select id="trip" name="trip">
-        <option value="">все</option>
-        <option value="yes" {% if trip == "yes" %}selected{% endif %}>есть рейс</option>
-        <option value="no" {% if trip == "no" %}selected{% endif %}>без рейса</option>
-      </select>
-      <button type="submit">Найти</button>
-    </form>
-    <section>
+    <section class="card">
+      <h2>Поиск и фильтры</h2>
+      <form action="/" method="get" class="filter-form">
+        <label for="q">Номер контейнера
+          <input type="text" id="q" name="q" value="{{ q }}" placeholder="Например, CSQU3054383" class="mono">
+        </label>
+        <label for="location">Терминал
+          <input type="text" id="location" name="location" value="{{ location }}" placeholder="Терминал Север">
+        </label>
+        <label for="status">Статус
+          <select id="status" name="status">
+            <option value="">все</option>
+            {% for key, label in status_words.items() %}
+            <option value="{{ key }}" {% if status == key %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label for="load">Загрузка
+          <select id="load" name="load">
+            <option value="">все</option>
+            <option value="empty" {% if load == "empty" %}selected{% endif %}>{{ load_words["empty"] }}</option>
+            <option value="laden" {% if load == "laden" %}selected{% endif %}>{{ load_words["laden"] }}</option>
+          </select>
+        </label>
+        <label for="trip">Рейс
+          <select id="trip" name="trip">
+            <option value="">все</option>
+            <option value="yes" {% if trip == "yes" %}selected{% endif %}>есть рейс</option>
+            <option value="no" {% if trip == "no" %}selected{% endif %}>без рейса</option>
+          </select>
+        </label>
+        <button type="submit">Найти</button>
+      </form>
+      <div class="chips" aria-label="Быстрые фильтры">
+        <a class="chip-filter" href="/?status=in_use">В работе</a>
+        <a class="chip-filter" href="/?status=idle">Простаивают</a>
+        <a class="chip-filter" href="/?status=repair">В ремонте</a>
+        <a class="chip-filter" href="/?status=damaged">Повреждены</a>
+        <a class="chip-filter" href="/?trip=no">Без рейса</a>
+        <a class="chip-filter" href="/">Сбросить фильтры</a>
+      </div>
+    </section>
+    <section class="card">
       <h2>Контейнеры</h2>
       {% if containers %}
-      <p>Найдено: {{ total }}. Страница {{ page }}.</p>
-      <ul>
-        {% for c in containers %}
-        <li class="container-item">
-          <a href="/containers/{{ c["number"] }}">{{ c["number"] }}</a>{% if c["type"] %} — {{ c["type"] }}{% endif %}
-          — <span class="badge st-{{ c["state"].status }}" aria-hidden="true"></span> {{ status_ru[c["state"].status] }}{% if c["state"].location %}, {{ c["state"].location }}{% endif %}{% if c["state"].load %}, {{ load_ru[c["state"].load] }}{% endif %}{% if c["state"].trip %}, рейс {{ c["state"].trip }}{% endif %}
-        </li>
-        {% endfor %}
-      </ul>
+      <p class="result-count">Найдено: {{ total }}. Страница {{ page }}.</p>
+      <div class="table-wrap">
+      <table class="board">
+        <thead>
+          <tr><th>Номер</th><th>Тип</th><th>Статус</th><th>Терминал</th><th>Загрузка</th><th>Рейс</th></tr>
+        </thead>
+        <tbody>
+          {% for c in containers %}
+          <tr class="container-item">
+            <td><a class="mono number-link" href="/containers/{{ c["number"] }}">{{ c["number"] }}</a></td>
+            <td>{{ c["type"] or "—" }}</td>
+            <td><span class="chip st-{{ c["state"].status }}">{{ status_ru[c["state"].status] }}</span></td>
+            <td>{{ c["state"].location or "—" }}</td>
+            <td>{{ load_ru[c["state"].load] if c["state"].load else "—" }}</td>
+            <td class="mono">{{ c["state"].trip or "—" }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      </div>
       <nav class="pagination">
         {% if page > 1 %}
         <a href="/?q={{ q }}&location={{ location }}&status={{ status }}&load={{ load }}&trip={{ trip }}&page={{ page - 1 }}">Назад</a>

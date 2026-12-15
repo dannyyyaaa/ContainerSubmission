@@ -7,18 +7,22 @@
   <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-  <header>
-    <h1>Контейнер {{ container["number"] }}</h1>
+  <header class="appbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true"></span>
+      <h1>Контейнер <span class="mono">{{ container["number"] }}</span></h1>
+    </div>
     <nav>
-      <a href="/" class="active" aria-current="page">Доска</a>
+      <a href="/">Доска</a>
+      <a href="/summary">Сводка</a>
       {% if user["role"] == "dispatcher" %}
       <a href="/import">Импорт реестра</a>
       {% endif %}
     </nav>
-    <form action="/logout" method="post">
+    <form action="/logout" method="post" class="appbar-user">
       <input type="hidden" name="csrf" value="{{ csrf }}">
-      <span>{{ user["login"] }}</span>
-      <button type="submit">Выйти</button>
+      <span class="user-chip">{{ user["login"] }} · {{ msg.ROLE_RU[user["role"]] }}</span>
+      <button type="submit" class="btn-secondary">Выйти</button>
     </form>
   </header>
   <main>
@@ -34,20 +38,24 @@
       {% endif %}
     </div>
     {% endif %}
-    <section>
-      <h2>Текущее состояние</h2>
-      <p>
-        Тип: {{ container["type"] or "—" }}<br>
-        <span class="badge st-{{ state.status }}" aria-hidden="true"></span> Статус: {{ status_word }}<br>
-        Терминал: {{ state.location or "—" }}<br>
-        Загрузка: {{ load_word }}<br>
-        Рейс: {{ state.trip or "—" }}<br>
-        Арендатор: {{ state.tenant or "—" }}
-      </p>
+    <section class="card">
+      <div class="hero-head">
+        <p class="hero-number mono">{{ container["number"] }}</p>
+        <span class="chip chip-lg st-{{ state.status }}">{{ status_word }}</span>
+      </div>
+      <p class="sr-only">Статус: {{ status_word }}. Терминал: {{ state.location or "—" }}. Загрузка: {{ load_word }}. Рейс: {{ state.trip or "—" }}. Арендатор: {{ state.tenant or "—" }}.</p>
+      <dl class="facts">
+        <div><dt>Тип</dt><dd>{{ container["type"] or "—" }}</dd></div>
+        <div><dt>Терминал</dt><dd>{{ state.location or "—" }}</dd></div>
+        <div><dt>Загрузка</dt><dd>{{ load_word }}</dd></div>
+        <div><dt>Рейс</dt><dd class="mono">{{ state.trip or "—" }}</dd></div>
+        <div><dt>Арендатор</dt><dd>{{ state.tenant or "—" }}</dd></div>
+      </dl>
     </section>
     {% if user["role"] == "dispatcher" %}
-    <section>
+    <section class="card">
       <h2>Новое событие</h2>
+      <p class="hint">{{ msg.HINTS["time_msk"] }}</p>
       {% macro time_reason(key) %}
       <input type="hidden" name="csrf" value="{{ csrf }}">
       <input type="hidden" name="request_key" value="{{ key }}">
@@ -62,6 +70,7 @@
       </details>
       {% endmacro %}
       <form action="/containers/{{ container["number"] }}/events" method="post" class="event-form">
+        <h3 class="span-2">Прибытие на терминал</h3>
         {{ time_reason(keys["ARRIVED"]) }}
         <input type="hidden" name="kind" value="ARRIVED">
         <label>{{ msg.LABELS["terminal"] }} <input type="text" name="location" required></label>
@@ -71,20 +80,23 @@
         <label>{{ msg.LABELS["condition"] }}
           <select name="condition"><option value="ok">исправен</option><option value="damaged">повреждён</option></select>
         </label>
-        <button type="submit">{{ msg.BUTTONS["arrived"] }}</button>
+        <button type="submit" class="span-2">{{ msg.BUTTONS["arrived"] }}</button>
       </form>
       <form action="/containers/{{ container["number"] }}/events" method="post" class="event-form">
+        <h3 class="span-2">Назначение рейса</h3>
         {{ time_reason(keys["ASSIGNED"]) }}
         <input type="hidden" name="kind" value="ASSIGNED">
-        <label>{{ msg.LABELS["trip"] }} <input type="text" name="trip" required placeholder="TR-204"></label>
+        <label>{{ msg.LABELS["trip"] }} <input type="text" name="trip" required placeholder="TR-204" class="mono"></label>
         <button type="submit">{{ msg.BUTTONS["assigned"] }}</button>
       </form>
       <form action="/containers/{{ container["number"] }}/events" method="post" class="event-form">
+        <h3 class="span-2">Снятие назначения</h3>
         {{ time_reason(keys["UNASSIGNED"]) }}
         <input type="hidden" name="kind" value="UNASSIGNED">
         <button type="submit">{{ msg.BUTTONS["unassigned"] }}</button>
       </form>
       <form action="/containers/{{ container["number"] }}/events" method="post" class="event-form">
+        <h3 class="span-2">Изменение загрузки</h3>
         {{ time_reason(keys["LOAD_SET"]) }}
         <input type="hidden" name="kind" value="LOAD_SET">
         <label>{{ msg.LABELS["load"] }}
@@ -95,9 +107,11 @@
     </section>
     {% endif %}
     {% if user["role"] == "manager" %}
-    <section>
+    <section class="card">
       <h2>Аренда</h2>
+      <p class="hint">{{ msg.HINTS["time_msk"] }}</p>
       <form action="/containers/{{ container["number"] }}/rent" method="post" class="event-form">
+        <h3 class="span-2">Выдача в аренду</h3>
         <input type="hidden" name="csrf" value="{{ csrf }}">
         <input type="hidden" name="request_key" value="{{ rent_keys["issue"] }}">
         <input type="hidden" name="action" value="issue">
@@ -111,9 +125,10 @@
           <summary>Добавить причину</summary>
           <label>Причина (необязательно) <input type="text" name="reason"></label>
         </details>
-        <button type="submit">{{ msg.BUTTONS["issue"] }}</button>
+        <button type="submit" class="span-2">{{ msg.BUTTONS["issue"] }}</button>
       </form>
       <form action="/containers/{{ container["number"] }}/rent" method="post" class="event-form">
+        <h3 class="span-2">Возврат из аренды</h3>
         <input type="hidden" name="csrf" value="{{ csrf }}">
         <input type="hidden" name="request_key" value="{{ rent_keys["return"] }}">
         <input type="hidden" name="action" value="return">
@@ -128,14 +143,16 @@
           <summary>Добавить причину</summary>
           <label>Причина (необязательно) <input type="text" name="reason"></label>
         </details>
-        <button type="submit">{{ msg.BUTTONS["return"] }}</button>
+        <button type="submit" class="span-2">{{ msg.BUTTONS["return"] }}</button>
       </form>
     </section>
     {% endif %}
     {% if user["role"] == "terminal" %}
-    <section>
+    <section class="card">
       <h2>Ремонт</h2>
+      <p class="hint">{{ msg.HINTS["time_msk"] }}</p>
       <form action="/containers/{{ container["number"] }}/repair" method="post" class="event-form">
+        <h3 class="span-2">Начало ремонта</h3>
         <input type="hidden" name="csrf" value="{{ csrf }}">
         <input type="hidden" name="request_key" value="{{ repair_keys["start"] }}">
         <input type="hidden" name="action" value="start">
@@ -147,9 +164,10 @@
           <summary>Добавить причину</summary>
           <label>Причина (необязательно) <input type="text" name="reason"></label>
         </details>
-        <button type="submit">{{ msg.BUTTONS["repair_start"] }}</button>
+        <button type="submit" class="span-2">{{ msg.BUTTONS["repair_start"] }}</button>
       </form>
       <form action="/containers/{{ container["number"] }}/repair" method="post" class="event-form">
+        <h3 class="span-2">Завершение ремонта</h3>
         <input type="hidden" name="csrf" value="{{ csrf }}">
         <input type="hidden" name="request_key" value="{{ repair_keys["finish"] }}">
         <input type="hidden" name="action" value="finish">
@@ -161,12 +179,12 @@
           <summary>Добавить причину</summary>
           <label>Причина (необязательно) <input type="text" name="reason"></label>
         </details>
-        <button type="submit">{{ msg.BUTTONS["repair_finish"] }}</button>
+        <button type="submit" class="span-2">{{ msg.BUTTONS["repair_finish"] }}</button>
       </form>
     </section>
     {% endif %}
     {% if repairs_list %}
-    <section>
+    <section class="card">
       <h2>Ремонты</h2>
       {% for r in repairs_list %}
       <p class="repair">
@@ -185,13 +203,13 @@
     </section>
     {% endif %}
     {% if returned %}
-    <section>
+    <section class="card">
       <h2>Осмотр</h2>
-      <p><a href="/containers/{{ container["number"] }}/inspection">Перейти к осмотру</a></p>
+      <p><a class="button" href="/containers/{{ container["number"] }}/inspection">Перейти к осмотру</a></p>
     </section>
     {% endif %}
     {% if charges and user["role"] in ("manager", "accountant") %}
-    <section>
+    <section class="card">
       <h2>Начисления</h2>
       {% for c in charges %}
       <p class="charge">
@@ -206,7 +224,7 @@
         {% set inv = c["invoice"] %}
         {% if inv %}
         <p class="invoice">
-          Счёт: {{ inv["number"] or "ещё не создан" }}, статус:
+          Счёт: <span class="mono">{{ inv["number"] or "ещё не создан" }}</span>, статус:
           <strong class="invoice-status">{{ inv["status"] }}</strong>
           {% if inv["last_error"] %}
           <span class="error">Ошибка обмена: {{ inv["last_error"] }}</span>
@@ -219,14 +237,14 @@
         </form>
         <form action="/charges/{{ c["id"] }}/refresh" method="post" class="inline-form">
           <input type="hidden" name="csrf" value="{{ csrf }}">
-          <button type="submit">Обновить статус</button>
+          <button type="submit" class="btn-secondary">Обновить статус</button>
         </form>
       </div>
       {% endif %}
       {% endfor %}
     </section>
     {% endif %}
-    <section>
+    <section class="card">
       <h2>История</h2>
       {% if history %}
       <div class="table-wrap">

@@ -243,6 +243,7 @@ def create_app(config: dict | None = None) -> FastAPI:
                 "trip": trip,
                 "status_ru": STATUS_RU,
                 "status_words": messages.STATUS_WORDS,
+                "msg": messages,
                 "load_words": messages.LOAD_WORDS,
                 "load_ru": LOAD_RU,
                 "page": page,
@@ -305,6 +306,7 @@ def create_app(config: dict | None = None) -> FastAPI:
                 "groups_ru": [(k, summary.GROUP_RU[k]) for k in summary.GROUP_ORDER],
                 "total": sum(len(v) for v in groups.values()),
                 "groups_sum": sum(len(v) for v in groups.values()),
+                "msg": messages,
                 "costs": costs,
                 "costs_total_rub": billing.format_rub(costs_total),
                 "at": at or "",
@@ -789,6 +791,7 @@ def create_app(config: dict | None = None) -> FastAPI:
                 "csrf": user["csrf"],
                 "container": container,
                 "inspections": items,
+                "msg": messages,
                 "error": error,
                 "request_key": secrets.token_urlsafe(16),
             },
@@ -942,7 +945,9 @@ def create_app(config: dict | None = None) -> FastAPI:
                 status_code=403,
             )
         return templates.TemplateResponse(
-            request, "import.html", {"user": user, "csrf": user["csrf"]}
+            request,
+            "import.html",
+            {"user": user, "csrf": user["csrf"], "msg": messages},
         )
 
     @app.get("/import/example")
@@ -1035,6 +1040,7 @@ def create_app(config: dict | None = None) -> FastAPI:
                 "user": user,
                 "csrf": user["csrf"],
                 "import_id": import_id,
+                "msg": messages,
                 "rows": shown,
                 "profile": imp["profile"],
                 "confirmed": imp["state"] == "confirmed",

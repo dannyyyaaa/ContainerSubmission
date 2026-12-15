@@ -8,17 +8,21 @@
 </head>
 <body>
   <main>
-    <h1>Где мой контейнер?</h1>
-    {% if error %}
-    <p class="error" role="alert">Ошибка входа: {{ error }}</p>
-    {% endif %}
-    <form action="/login" method="post">
-      <label for="login">Логин</label>
-      <input type="text" id="login" name="login" required>
-      <label for="password">Пароль</label>
-      <input type="password" id="password" name="password" required>
-      <button type="submit">Войти</button>
-    </form>
+    <div class="login-card">
+      <h1>Где мой контейнер?</h1>
+      {% if error %}
+      <p class="error" role="alert">Ошибка входа: {{ error }}</p>
+      {% endif %}
+      <form action="/login" method="post">
+        <label for="login">Логин
+          <input type="text" id="login" name="login" required>
+        </label>
+        <label for="password">Пароль
+          <input type="password" id="password" name="password" required>
+        </label>
+        <button type="submit">Войти</button>
+      </form>
+    </div>
   </main>
 </body>
 </html>

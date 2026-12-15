@@ -1,96 +1,242 @@
-body {
-  margin: 0;
-  font-family: system-ui, sans-serif;
-  font-size: 16px;
-  line-height: 1.45;
-  color: #1c1c1c;
-  background: #f6f7f9;
+/* «Где мой контейнер?» — светлая дизайн-система.
+   Только системные шрифты, без анимаций, внешних ресурсов и тёмной темы. */
+
+:root {
+  --bg: #eef1f5;
+  --surface: #ffffff;
+  --ink: #1a2430;
+  --muted: #5c6875;
+  --line: #d7dee6;
+  --accent: #0f6f66;
+  --accent-dark: #0a554e;
+  --accent-soft: #e2f1ef;
+  --danger: #b3261e;
+  --danger-soft: #fdecea;
+  --ok: #1e7a34;
+  --ok-soft: #e6f4ea;
+  --warn: #b45309;
+  --warn-soft: #fdf3e3;
+  --info: #1d4ed8;
+  --info-soft: #e8effc;
+  --neutral: #64748b;
+  --neutral-soft: #eef1f5;
+  --radius: 8px;
+  --shadow: 0 1px 3px rgba(26, 36, 48, 0.08);
 }
 
-header {
-  background: #1f3a5f;
-  color: #fff;
-  padding: 0.4rem 1rem 0;
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: system-ui, "Segoe UI", Arial, sans-serif;
+  font-size: 16px;
+  line-height: 1.45;
+  color: var(--ink);
+  background: var(--bg);
+}
+
+/* моноширинные номера контейнеров и рейсов: считываются мгновенно */
+.mono {
+  font-family: ui-monospace, "Cascadia Mono", Consolas, "Courier New", monospace;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+}
+
+/* --- Шапка приложения ---------------------------------------------------- */
+
+header.appbar {
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+  padding: 0.5rem 1rem 0;
   display: flex;
   flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.3rem 1.2rem;
+  box-shadow: var(--shadow);
+}
+
+.brand {
+  display: flex;
   align-items: center;
-  gap: 0.3rem 1rem;
+  gap: 0.6rem;
+  padding-bottom: 0.4rem;
+}
+
+.brand-mark {
+  width: 14px;
+  height: 14px;
+  background: var(--accent);
+  border-radius: 3px;
+  display: inline-block;
+  flex: none;
 }
 
 header h1 {
   margin: 0;
   font-size: 1.1rem;
+  font-weight: 650;
 }
 
-header form {
-  margin: 0 0 0 auto;
-}
-
-header form span {
-  margin-right: 0.5rem;
-  font-size: 0.9rem;
+header nav {
+  display: flex;
+  flex-wrap: wrap;
 }
 
 nav a {
-  color: #cfe0ff;
+  color: var(--muted);
   display: inline-block;
   min-height: 44px;
   line-height: 44px;
-  padding: 0 0.7rem;
+  padding: 0 0.8rem;
   margin-right: 0.2rem;
   text-decoration: none;
-  border-radius: 6px 6px 0 0;
+  font-weight: 550;
+  border-bottom: 3px solid transparent;
+}
+
+nav a:hover {
+  color: var(--ink);
 }
 
 nav a.active {
-  background: #f6f7f9;
-  color: #1f3a5f;
-  font-weight: 600;
+  color: var(--accent-dark);
+  border-bottom-color: var(--accent);
 }
 
+header form.appbar-user {
+  margin: 0 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding-bottom: 0.4rem;
+}
+
+.user-chip {
+  background: var(--neutral-soft);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 0.25rem 0.8rem;
+  font-size: 0.9rem;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+/* --- Каркас страницы ------------------------------------------------------ */
+
 main {
-  padding: 1rem;
+  padding: 1.2rem 1rem 2rem;
   max-width: 1100px;
   margin: 0 auto;
 }
 
+section.card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 1rem 1.2rem 1.2rem;
+  margin-bottom: 1.2rem;
+}
+
+section.card h2 {
+  margin: 0 0 0.8rem;
+  font-size: 1.05rem;
+  font-weight: 650;
+  padding-bottom: 0.5rem;
+  border-bottom: 1px solid var(--line);
+}
+
+section.card h3 {
+  margin: 0.9rem 0 0.4rem;
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.hint {
+  color: var(--muted);
+  font-size: 0.9rem;
+  margin: 0.2rem 0 0.6rem;
+}
+
+/* --- Формы ---------------------------------------------------------------- */
+
 form {
-  margin-bottom: 1.5rem;
+  margin-bottom: 0.4rem;
 }
 
 label {
   display: block;
-  margin-bottom: 0.25rem;
+  margin-bottom: 0.6rem;
+  font-weight: 550;
 }
 
 input[type="text"],
 input[type="password"],
 input[type="number"],
 input[type="datetime-local"],
+input[type="date"],
 input[type="file"],
 select {
-  padding: 0.5rem;
+  display: block;
+  width: 100%;
+  margin-top: 0.25rem;
+  padding: 0.5rem 0.6rem;
   min-height: 44px;
-  box-sizing: border-box;
   max-width: 100%;
+  font: inherit;
+  font-weight: 400;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 6px;
 }
 
-input[type="text"],
-input[type="password"] {
-  min-width: 16rem;
+input:focus,
+select:focus {
+  border-color: var(--accent);
+}
+
+input[type="checkbox"] {
+  width: 1.3rem;
+  height: 1.3rem;
+  margin-top: 0.4rem;
 }
 
 button,
-input[type="submit"] {
+input[type="submit"],
+a.button {
+  display: inline-block;
   padding: 0.5rem 1.2rem;
   min-height: 44px;
   min-width: 44px;
-  font-size: 1rem;
-  background: #1f3a5f;
+  font: inherit;
+  font-weight: 600;
+  background: var(--accent);
   color: #fff;
   border: none;
-  border-radius: 4px;
+  border-radius: 6px;
   cursor: pointer;
+  text-decoration: none;
+  text-align: center;
+}
+
+button:hover,
+a.button:hover {
+  background: var(--accent-dark);
+}
+
+.btn-secondary {
+  background: var(--surface);
+  color: var(--accent-dark);
+  border: 1px solid var(--accent);
+}
+
+.btn-secondary:hover {
+  background: var(--accent-soft);
+  color: var(--accent-dark);
 }
 
 /* видимый фокус для клавиатурной навигации */
@@ -99,117 +245,7 @@ input[type="submit"] {
   outline-offset: 2px;
 }
 
-/* состояния: успех, ошибка, пусто, загрузка */
-.ok {
-  background: #e6f4e6;
-  border-left: 4px solid #1a7a1a;
-  color: #0d4d0d;
-  padding: 0.6rem 0.8rem;
-}
-
-.error {
-  background: #fdeaea;
-  border-left: 4px solid #c40000;
-  color: #7a0000;
-  padding: 0.6rem 0.8rem;
-}
-
-.empty {
-  background: #eef1f5;
-  border-left: 4px solid #1f3a5f;
-  padding: 0.6rem 0.8rem;
-}
-
-.loading {
-  background: #fff7d6;
-  border-left: 4px solid #d47b00;
-  color: #6b4e00;
-  padding: 0.6rem 0.8rem;
-}
-
-/* таблицы прокручиваются по горизонтали на узком экране */
-.table-wrap {
-  overflow-x: auto;
-}
-
-table {
-  border-collapse: collapse;
-  width: 100%;
-  background: #fff;
-}
-
-th, td {
-  border: 1px solid #c9d2dd;
-  padding: 0.45rem 0.6rem;
-  text-align: left;
-}
-
-.row-check_digit,
-.row-duplicate {
-  background: #fff3cd;
-}
-
-/* сомнительные места подсвечиваем, а не прячем */
-.row-check_digit td,
-.row-duplicate td {
-  border-bottom: 2px solid #d47b00;
-}
-
-.fresh-stub {
-  display: inline-block;
-  background: #ffdd00;
-  color: #000;
-  font-weight: bold;
-  padding: 0.3rem 0.8rem;
-  border: 2px dashed #d40000;
-  border-radius: 6px;
-}
-
-.inline-form {
-  display: inline-block;
-  margin: 0 0.5rem 0.5rem 0;
-}
-
-.event-form {
-  border: 1px solid #c9d2dd;
-  background: #fff;
-  padding: 0.8rem;
-  border-radius: 4px;
-}
-
-.event-form button {
-  margin-top: 0.5rem;
-}
-
-/* цветные метки статусов, текст всегда внутри метки */
-.badge {
-  display: inline-block;
-  width: 0.9em;
-  height: 0.9em;
-  border-radius: 50%;
-  vertical-align: -0.05em;
-}
-
-.st-repair { background: #d47b00; }
-.st-in_use { background: #1f5fbf; }
-.st-damaged { background: #c40000; }
-.st-idle { background: #1a7a1a; }
-.st-unknown { background: #6b7280; }
-
-/* свёрнутые необязательные блоки */
-details.reason {
-  margin: 0.3rem 0;
-}
-
-details.reason summary,
-details.numbers-list summary {
-  cursor: pointer;
-  color: #1f3a5f;
-  min-height: 44px;
-  line-height: 44px;
-}
-
-/* две колонки на широком экране */
+/* две колонки на широком экране, одна на узком */
 @media (min-width: 720px) {
   .filter-form,
   .event-form {
@@ -223,30 +259,374 @@ details.numbers-list summary {
   .event-form button {
     justify-self: start;
   }
+
+  .span-2 {
+    grid-column: 1 / -1;
+  }
 }
 
-/* узкий экран от 360 px */
+.event-form {
+  border: 1px solid var(--line);
+  background: #fafbfc;
+  padding: 0.9rem 1rem;
+  border-radius: var(--radius);
+  margin-bottom: 1rem;
+}
+
+.event-form button {
+  margin-top: 0.3rem;
+}
+
+/* --- Состояния: успех, ошибка, пусто, загрузка ----------------------------- */
+
+.ok {
+  background: var(--ok-soft);
+  border-left: 4px solid var(--ok);
+  color: #14532a;
+  padding: 0.7rem 0.9rem;
+  border-radius: 0 var(--radius) var(--radius) 0;
+  margin-bottom: 1rem;
+}
+
+.error {
+  background: var(--danger-soft);
+  border-left: 4px solid var(--danger);
+  color: #6b1210;
+  padding: 0.7rem 0.9rem;
+  border-radius: 0 var(--radius) var(--radius) 0;
+  margin-bottom: 1rem;
+}
+
+.error h1 {
+  margin: 0 0 0.5rem;
+  font-size: 1.15rem;
+}
+
+.empty {
+  background: var(--neutral-soft);
+  border-left: 4px solid var(--neutral);
+  padding: 0.7rem 0.9rem;
+  border-radius: 0 var(--radius) var(--radius) 0;
+}
+
+.loading {
+  background: var(--warn-soft);
+  border-left: 4px solid #d47b00;
+  color: #6b4e00;
+  padding: 0.7rem 0.9rem;
+  border-radius: 0 var(--radius) var(--radius) 0;
+}
+
+/* --- Цветные метки статуса: цвет плюс текст -------------------------------- */
+
+.chip {
+  display: inline-block;
+  padding: 0.2rem 0.7rem;
+  border-radius: 999px;
+  font-size: 0.85rem;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.chip-lg {
+  font-size: 1rem;
+  padding: 0.35rem 1rem;
+}
+
+.st-repair { background: var(--warn-soft); color: var(--warn); }
+.st-in_use { background: var(--info-soft); color: var(--info); }
+.st-damaged { background: var(--danger-soft); color: var(--danger); }
+.st-idle { background: var(--ok-soft); color: var(--ok); }
+.st-unknown { background: var(--neutral-soft); color: var(--neutral); }
+
+/* точка-индикатор там, где нужна компактная метка */
+.badge {
+  display: inline-block;
+  width: 0.9em;
+  height: 0.9em;
+  border-radius: 50%;
+  vertical-align: -0.05em;
+}
+
+.badge.st-repair { background: var(--warn); }
+.badge.st-in_use { background: var(--info); }
+.badge.st-damaged { background: var(--danger); }
+.badge.st-idle { background: var(--ok); }
+.badge.st-unknown { background: var(--neutral); }
+
+/* --- Доска: быстрые фильтры и таблица --------------------------------------- */
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0.6rem 0 0.2rem;
+}
+
+.chip-filter {
+  display: inline-block;
+  min-height: 44px;
+  line-height: 44px;
+  padding: 0 0.9rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--accent-dark);
+  text-decoration: none;
+  font-weight: 550;
+}
+
+.chip-filter:hover {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.result-count {
+  color: var(--muted);
+  margin: 0.6rem 0;
+}
+
+.number-link {
+  font-weight: 650;
+  color: var(--accent-dark);
+}
+
+/* --- Таблицы ---------------------------------------------------------------- */
+
+.table-wrap {
+  overflow-x: auto;
+}
+
+table {
+  border-collapse: collapse;
+  width: 100%;
+  background: var(--surface);
+}
+
+th, td {
+  border-bottom: 1px solid var(--line);
+  padding: 0.55rem 0.7rem;
+  text-align: left;
+  vertical-align: top;
+}
+
+thead th {
+  font-size: 0.85rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  border-bottom: 2px solid var(--line);
+}
+
+tbody tr:hover {
+  background: #f4f8f7;
+}
+
+table.groups tbody th {
+  font-weight: 600;
+}
+
+td.count {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+/* сомнительные строки импорта подсвечиваем, а не прячем */
+.row-check_digit,
+.row-duplicate {
+  background: var(--warn-soft);
+}
+
+.row-check_digit td,
+.row-duplicate td {
+  border-bottom: 2px solid #d47b00;
+}
+
+/* --- Карточка контейнера ----------------------------------------------------- */
+
+.hero-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem 1rem;
+  padding-bottom: 0.7rem;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 0.8rem;
+}
+
+.hero-number {
+  margin: 0;
+  font-size: 1.6rem;
+  font-weight: 700;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 0.6rem 1.2rem;
+  margin: 0;
+}
+
+.facts div {
+  min-width: 0;
+}
+
+.facts dt {
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+
+.facts dd {
+  margin: 0.15rem 0 0;
+  font-weight: 600;
+}
+
+/* строка-резюме состояния для скринридеров */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* --- Начисления и заглушка «1С:Фреш» ---------------------------------------- */
+
+.charge {
+  margin: 0.4rem 0;
+}
+
+.charge-fresh {
+  border: 1px dashed var(--warn);
+  border-radius: var(--radius);
+  padding: 0.7rem 0.9rem;
+  margin: 0.5rem 0 1rem;
+}
+
+.fresh-stub {
+  display: inline-block;
+  background: var(--warn-soft);
+  color: var(--warn);
+  font-weight: 700;
+  font-size: 0.85rem;
+  padding: 0.25rem 0.7rem;
+  border: 1px dashed var(--warn);
+  border-radius: 6px;
+  margin: 0 0 0.5rem;
+}
+
+.invoice-status {
+  text-transform: uppercase;
+}
+
+.inline-form {
+  display: inline-block;
+  margin: 0 0.5rem 0.5rem 0;
+}
+
+/* --- Сводка ------------------------------------------------------------------ */
+
+.rules {
+  background: var(--accent-soft);
+  border-left: 4px solid var(--accent);
+  color: var(--accent-dark);
+  padding: 0.7rem 0.9rem;
+  border-radius: 0 var(--radius) var(--radius) 0;
+}
+
+.fleet-total {
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+
+.costs-total {
+  font-weight: 600;
+}
+
+/* --- Свёрнутые необязательные блоки ------------------------------------------ */
+
+details.reason {
+  margin: 0.3rem 0;
+}
+
+details.reason summary,
+details.numbers-list summary {
+  cursor: pointer;
+  color: var(--accent-dark);
+  min-height: 44px;
+  line-height: 44px;
+}
+
+/* --- Пагинация ---------------------------------------------------------------- */
+
+.pagination {
+  display: flex;
+  gap: 0.6rem;
+  margin-top: 0.8rem;
+}
+
+.pagination a {
+  display: inline-block;
+  min-height: 44px;
+  line-height: 44px;
+  padding: 0 1rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: var(--accent-dark);
+  text-decoration: none;
+  font-weight: 550;
+}
+
+/* --- Страница входа ------------------------------------------------------------ */
+
+.login-card {
+  max-width: 22rem;
+  margin: 12vh auto 0;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 1.4rem 1.6rem 1.6rem;
+}
+
+.login-card h1 {
+  margin: 0 0 1rem;
+  font-size: 1.3rem;
+}
+
+/* --- Узкий экран от 360 px ----------------------------------------------------- */
+
 @media (max-width: 480px) {
-  header {
-    padding: 0.8rem;
+  header.appbar {
+    padding: 0.6rem 0.8rem 0;
   }
 
   main {
     padding: 0.8rem;
   }
 
-  input[type="text"],
-  input[type="password"],
-  input[type="number"],
-  input[type="datetime-local"],
-  select,
-  button {
-    width: 100%;
-    min-width: 0;
+  section.card {
+    padding: 0.9rem 0.9rem 1rem;
+  }
+
+  .hero-number {
+    font-size: 1.3rem;
   }
 
   button {
+    width: 100%;
     margin-top: 0.4rem;
+  }
+
+  header form.appbar-user button {
+    width: auto;
   }
 
   nav a {

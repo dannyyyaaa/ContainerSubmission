@@ -7,50 +7,60 @@
   <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-  <header>
-    <h1>Предпросмотр импорта №{{ import_id }}</h1>
+  <header class="appbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true"></span>
+      <h1>Предпросмотр импорта №{{ import_id }}</h1>
+    </div>
     <nav>
       <a href="/import" class="active" aria-current="page">Импорт</a>
       <a href="/">Поиск</a>
     </nav>
+    <form action="/logout" method="post" class="appbar-user">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <span class="user-chip">{{ user["login"] }} · {{ msg.ROLE_RU[user["role"]] }}</span>
+      <button type="submit" class="btn-secondary">Выйти</button>
+    </form>
   </header>
   <main>
-    {% if confirmed %}
-    <p class="ok" role="status">Пакет подтверждён.{% if created is not none %} Создано карточек: {{ created }}.{% endif %}</p>
-    {% elif profile == "book" %}
-    <p>Строк: {{ rows|length }}. Книга клиента даёт только кандидатов в реестр:
-    события и начисления не создаются.</p>
-    {% else %}
-    <p>Строк: {{ rows|length }}. Карточки будут созданы после подтверждения.</p>
-    <form action="/imports/{{ import_id }}/confirm" method="post">
-      <input type="hidden" name="csrf" value="{{ csrf }}">
-      <button type="submit">Подтвердить импорт</button>
-    </form>
-    {% endif %}
-    <div class="table-wrap">
-    <table>
-      <thead>
-        <tr>
-          <th>Лист</th><th>Строка</th><th>Ввод</th><th>Норма</th><th>Тип</th>
-          <th>Результат</th><th>Причина</th><th>Ожидаемая цифра</th>
-        </tr>
-      </thead>
-      <tbody>
-        {% for r in rows %}
-        <tr class="row-{{ r.result|lower }}">
-          <td>{{ r.sheet }}</td>
-          <td>{{ r.row_no }}</td>
-          <td>{{ r.raw }}</td>
-          <td>{{ r.normalized }}</td>
-          <td>{{ r.type }}</td>
-          <td>{{ r.result }}</td>
-          <td>{{ r.reason or "" }}</td>
-          <td>{{ r.expected_digit if r.expected_digit is not none else "" }}</td>
-        </tr>
-        {% endfor %}
-      </tbody>
-    </table>
-    </div>
+    <section class="card">
+      {% if confirmed %}
+      <p class="ok" role="status">Пакет подтверждён.{% if created is not none %} Создано карточек: {{ created }}.{% endif %}</p>
+      {% elif profile == "book" %}
+      <p class="hint">Строк: {{ rows|length }}. Книга клиента даёт только кандидатов в реестр:
+      события и начисления не создаются.</p>
+      {% else %}
+      <p class="hint">Строк: {{ rows|length }}. Карточки будут созданы после подтверждения.</p>
+      <form action="/imports/{{ import_id }}/confirm" method="post">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <button type="submit">Подтвердить импорт</button>
+      </form>
+      {% endif %}
+      <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Лист</th><th>Строка</th><th>Ввод</th><th>Норма</th><th>Тип</th>
+            <th>Результат</th><th>Причина</th><th>Ожидаемая цифра</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for r in rows %}
+          <tr class="row-{{ r.result|lower }}">
+            <td>{{ r.sheet }}</td>
+            <td>{{ r.row_no }}</td>
+            <td class="mono">{{ r.raw }}</td>
+            <td class="mono">{{ r.normalized }}</td>
+            <td>{{ r.type }}</td>
+            <td>{{ r.result }}</td>
+            <td>{{ r.reason or "" }}</td>
+            <td>{{ r.expected_digit if r.expected_digit is not none else "" }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      </div>
+    </section>
   </main>
 </body>
 </html>
