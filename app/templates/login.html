@@ -10,7 +10,7 @@
   <main>
     <h1>Где мой контейнер?</h1>
     {% if error %}
-    <p role="alert">{{ error }}</p>
+    <p class="error" role="alert">Ошибка входа: {{ error }}</p>
     {% endif %}
     <form action="/login" method="post">
       <label for="login">Логин</label>

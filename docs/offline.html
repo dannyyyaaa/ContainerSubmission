@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Демо-снимок — Где мой контейнер?</title>
+<style>
+body { margin: 0; font-family: system-ui, sans-serif; font-size: 16px; line-height: 1.45; color: #1c1c1c; background: #f6f7f9; }
+header { background: #1f3a5f; color: #fff; padding: 1rem; }
+header h1 { margin: 0 0 0.5rem; font-size: 1.4rem; }
+main { padding: 1rem; max-width: 1100px; margin: 0 auto; }
+.badge { display: inline-block; background: #ffdd00; color: #000; font-weight: bold; padding: 0.4rem 1rem; border: 2px dashed #d40000; border-radius: 6px; }
+.ok { background: #e6f4e6; border-left: 4px solid #1a7a1a; color: #0d4d0d; padding: 0.6rem 0.8rem; }
+.error { background: #fdeaea; border-left: 4px solid #c40000; color: #7a0000; padding: 0.6rem 0.8rem; }
+.empty { background: #eef1f5; border-left: 4px solid #1f3a5f; padding: 0.6rem 0.8rem; }
+.loading { background: #fff7d6; border-left: 4px solid #d47b00; color: #6b4e00; padding: 0.6rem 0.8rem; }
+.table-wrap { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; background: #fff; }
+th, td { border: 1px solid #c9d2dd; padding: 0.45rem 0.6rem; text-align: left; }
+.row-check_digit, .row-duplicate { background: #fff3cd; }
+.row-check_digit td, .row-duplicate td { border-bottom: 2px solid #d47b00; }
+section { margin-bottom: 1.5rem; }
+:focus-visible { outline: 3px solid #d47b00; outline-offset: 2px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Где мой контейнер? — автономный снимок прогона</h1>
+</header>
+<main>
+  <p><span class="badge">Демо, только чтение</span></p>
+  <p>Эта страница — сохранённый результат синтетического прогона. Она работает без
+  сервера и не содержит внешних ресурсов. Все данные вымышленные; изменить их здесь
+  нельзя. Полное приложение запускается локально по README.</p>
+
+  <section>
+    <h2>Шаг 1. Импорт реестра (синтетический файл, 10 строк)</h2>
+    <p class="ok" role="status">Пакет подтверждён. Создано карточек: 8. Повтор пакета создаёт 0 новых.</p>
+    <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>Строка</th><th>Ввод</th><th>Норма</th><th>Результат</th><th>Причина</th><th>Ожидаемая цифра</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>2</td><td>CSQU3054383</td><td>CSQU3054383</td><td>ACCEPTED</td><td></td><td>3</td></tr>
+        <tr><td>3</td><td>TEMU1234567</td><td>TEMU1234567</td><td>ACCEPTED</td><td></td><td>7</td></tr>
+        <tr><td>4</td><td>CSQU3054384</td><td>CSQU3054384</td><td>CHECK_DIGIT</td><td>неверная контрольная цифра</td><td>3</td></tr>
+        <tr class="row-duplicate"><td>5</td><td>CSQU3054383</td><td>CSQU3054383</td><td>DUPLICATE</td><td>дубль строки 2</td><td>3</td></tr>
+        <tr><td>6–11</td><td colspan="5">ещё 6 корректных строк, всего принято 8 из 10</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p>Итог эталона: 10 строк, 8 принято, 1 ошибка контрольной цифры, 1 дубль.</p>
+  </section>
+
+  <section>
+    <h2>Шаг 2. Прибытие и рейс</h2>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Время (Москва)</th><th>Событие</th><th>Автор</th><th>После</th></tr></thead>
+      <tbody>
+        <tr><td>01.12.2026 08:00</td><td>ARRIVED</td><td>dispatcher</td><td>простой, Терминал Север, порожний</td></tr>
+        <tr><td>01.12.2026 08:10</td><td>ASSIGNED</td><td>dispatcher</td><td>в работе, Терминал Север, порожний, рейс TR-204</td></tr>
+      </tbody>
+    </table>
+    </div>
+  </section>
+
+  <section>
+    <h2>Шаг 3. Аренда, осмотр, ремонт</h2>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Время (Москва)</th><th>Событие</th><th>Автор</th><th>После</th></tr></thead>
+      <tbody>
+        <tr><td>01.12.2026 09:00</td><td>ISSUED</td><td>manager</td><td>в работе, рейс TR-204, аренда ООО «Демо»</td></tr>
+        <tr><td>05.12.2026 10:00</td><td>RETURNED</td><td>manager</td><td>простой, Терминал Север</td></tr>
+        <tr><td>05.12.2026 10:10</td><td>INSPECTED</td><td>terminal</td><td>повреждён, Терминал Север</td></tr>
+        <tr><td>05.12.2026 10:20</td><td>REPAIR_STARTED</td><td>terminal</td><td>в ремонте, Терминал Север</td></tr>
+        <tr><td>05.12.2026 11:00</td><td>REPAIR_FINISHED</td><td>terminal</td><td>простой, Терминал Север, исправен</td></tr>
+      </tbody>
+    </table>
+    </div>
+  </section>
+
+  <section>
+    <h2>Шаг 4. Начисление и заглушка «1С:Фреш»</h2>
+    <p>Расшифровка начисления по CSQU3054383: 5 дн., льготных 2, платных 3
+    × 1500,00 руб. = <strong>4500,00 руб.</strong> (в базе 450000 коп.).</p>
+    <p>Ремонт: подрядчик «ДемоСервис», завершён 05.12.2026 11:00,
+    сумма <strong>3200,00 руб.</strong> (в базе 320000 коп.).</p>
+    <p><span class="badge">Заглушка 1С:Фреш — демонстрационный обмен, не реальный сервис</span></p>
+    <p class="ok" role="status">Счёт DEMO-0001 создан, статус issued. Повтор с тем же ключом второй счёт не создаёт.</p>
+  </section>
+
+  <section>
+    <h2>Шаг 5. Сводка парка</h2>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Группа</th><th>Количество</th></tr></thead>
+      <tbody>
+        <tr><th>нет данных</th><td>7</td></tr>
+        <tr><th>в работе</th><td>1 (в начальном срезе)</td></tr>
+        <tr><th>простой</th><td>1 (после завершения ремонта)</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p>Всего контейнеров: 8. Сумма групп равна парку. Расход на ремонт за период:
+    3200,00 руб., учитывается один раз.</p>
+  </section>
+
+  <section>
+    <h2>Состояния интерфейса</h2>
+    <p class="loading" role="status">Загрузка: так выглядит ожидание ответа сервера.</p>
+    <p class="empty" role="status">Пусто: пока нет ни одного контейнера.</p>
+    <p class="ok" role="status">Успех: операция записана.</p>
+    <p class="error" role="alert">Ошибка: понятный текст причины, например «неверная контрольная цифра».</p>
+  </section>
+</main>
+</body>
+</html>

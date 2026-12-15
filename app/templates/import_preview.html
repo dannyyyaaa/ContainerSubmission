@@ -16,7 +16,7 @@
   </header>
   <main>
     {% if confirmed %}
-    <p>Пакет подтверждён.{% if created is not none %} Создано карточек: {{ created }}.{% endif %}</p>
+    <p class="ok" role="status">Пакет подтверждён.{% if created is not none %} Создано карточек: {{ created }}.{% endif %}</p>
     {% elif profile == "book" %}
     <p>Строк: {{ rows|length }}. Книга клиента даёт только кандидатов в реестр:
     события и начисления не создаются.</p>
@@ -27,6 +27,7 @@
       <button type="submit">Подтвердить импорт</button>
     </form>
     {% endif %}
+    <div class="table-wrap">
     <table>
       <thead>
         <tr>
@@ -49,6 +50,7 @@
         {% endfor %}
       </tbody>
     </table>
+    </div>
   </main>
 </body>
 </html>

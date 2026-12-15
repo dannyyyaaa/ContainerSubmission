@@ -35,6 +35,7 @@
     <section>
       <h2>Состояния на {{ at_msk }}</h2>
       <p class="fleet-total">Всего контейнеров: {{ total }}. Сумма групп: {{ groups_sum }}.</p>
+      <div class="table-wrap">
       <table class="groups">
         <thead>
           <tr><th>Группа</th><th>Количество</th><th>Контейнеры</th></tr>
@@ -54,11 +55,13 @@
           {% endfor %}
         </tbody>
       </table>
+      </div>
     </section>
     <section>
       <h2>Расходы на ремонт за период [{{ start_msk }}, {{ end_msk }})</h2>
       <p class="costs-total">Итого за период: {{ costs_total_rub }} руб.</p>
       {% if costs %}
+      <div class="table-wrap">
       <table class="costs">
         <thead>
           <tr><th>Контейнер</th><th>Событие</th><th>Завершён (Москва)</th><th>Сумма, руб.</th></tr>
@@ -74,8 +77,9 @@
           {% endfor %}
         </tbody>
       </table>
+      </div>
       {% else %}
-      <p>Завершённых ремонтов в периоде нет.</p>
+      <p class="empty">Завершённых ремонтов в периоде нет.</p>
       {% endif %}
     </section>
   </main>

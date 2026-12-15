@@ -845,6 +845,22 @@ def create_app(config: dict | None = None) -> FastAPI:
             request, "import.html", {"user": user, "csrf": user["csrf"]}
         )
 
+    @app.get("/import/example")
+    def import_example(request: Request):
+        user = current_user(request)
+        if user is None:
+            return login_redirect()
+        if require_role(user, "dispatcher"):
+            return HTMLResponse("Доступ запрещён", status_code=403)
+        path = BASE_DIR.parent / "fixtures" / "demo.xlsx"
+        if not path.is_file():
+            return HTMLResponse("Пример не найден", status_code=404)
+        return FileResponse(
+            path,
+            media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            filename="demo.xlsx",
+        )
+
     @app.post("/imports/preview", response_class=HTMLResponse)
     async def imports_preview(
         request: Request,

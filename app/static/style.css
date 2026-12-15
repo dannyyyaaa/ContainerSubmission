@@ -1,6 +1,8 @@
 body {
   margin: 0;
   font-family: system-ui, sans-serif;
+  font-size: 16px;
+  line-height: 1.45;
   color: #1c1c1c;
   background: #f6f7f9;
 }
@@ -18,11 +20,16 @@ header h1 {
 
 nav a {
   color: #cfe0ff;
+  display: inline-block;
+  min-height: 44px;
+  line-height: 44px;
   margin-right: 1rem;
 }
 
 main {
   padding: 1rem;
+  max-width: 1100px;
+  margin: 0 auto;
 }
 
 form {
@@ -34,13 +41,96 @@ label {
   margin-bottom: 0.25rem;
 }
 
-input[type="text"] {
-  padding: 0.4rem;
+input[type="text"],
+input[type="password"],
+input[type="number"],
+input[type="datetime-local"],
+input[type="file"],
+select {
+  padding: 0.5rem;
+  min-height: 44px;
+  box-sizing: border-box;
+  max-width: 100%;
+}
+
+input[type="text"],
+input[type="password"] {
   min-width: 16rem;
 }
 
-button {
-  padding: 0.4rem 1rem;
+button,
+input[type="submit"] {
+  padding: 0.5rem 1.2rem;
+  min-height: 44px;
+  min-width: 44px;
+  font-size: 1rem;
+  background: #1f3a5f;
+  color: #fff;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+/* видимый фокус для клавиатурной навигации */
+:focus-visible {
+  outline: 3px solid #d47b00;
+  outline-offset: 2px;
+}
+
+/* состояния: успех, ошибка, пусто, загрузка */
+.ok {
+  background: #e6f4e6;
+  border-left: 4px solid #1a7a1a;
+  color: #0d4d0d;
+  padding: 0.6rem 0.8rem;
+}
+
+.error {
+  background: #fdeaea;
+  border-left: 4px solid #c40000;
+  color: #7a0000;
+  padding: 0.6rem 0.8rem;
+}
+
+.empty {
+  background: #eef1f5;
+  border-left: 4px solid #1f3a5f;
+  padding: 0.6rem 0.8rem;
+}
+
+.loading {
+  background: #fff7d6;
+  border-left: 4px solid #d47b00;
+  color: #6b4e00;
+  padding: 0.6rem 0.8rem;
+}
+
+/* таблицы прокручиваются по горизонтали на узком экране */
+.table-wrap {
+  overflow-x: auto;
+}
+
+table {
+  border-collapse: collapse;
+  width: 100%;
+  background: #fff;
+}
+
+th, td {
+  border: 1px solid #c9d2dd;
+  padding: 0.45rem 0.6rem;
+  text-align: left;
+}
+
+.row-check_digit,
+.row-duplicate {
+  background: #fff3cd;
+}
+
+/* сомнительные места подсвечиваем, а не прячем */
+.row-check_digit td,
+.row-duplicate td {
+  border-bottom: 2px solid #d47b00;
 }
 
 .fresh-stub {
@@ -56,4 +146,44 @@ button {
 .inline-form {
   display: inline-block;
   margin: 0 0.5rem 0.5rem 0;
+}
+
+.event-form {
+  border: 1px solid #c9d2dd;
+  background: #fff;
+  padding: 0.8rem;
+  border-radius: 4px;
+}
+
+.event-form button {
+  margin-top: 0.5rem;
+}
+
+/* узкий экран от 360 px */
+@media (max-width: 480px) {
+  header {
+    padding: 0.8rem;
+  }
+
+  main {
+    padding: 0.8rem;
+  }
+
+  input[type="text"],
+  input[type="password"],
+  input[type="number"],
+  input[type="datetime-local"],
+  select,
+  button {
+    width: 100%;
+    min-width: 0;
+  }
+
+  button {
+    margin-top: 0.4rem;
+  }
+
+  nav a {
+    margin-right: 0.6rem;
+  }
 }
