@@ -37,6 +37,8 @@ BOOK_REASONS = {
     "REVIEW_PRICE": "Неоднозначная цена, требуется проверка",
     "TYPE_CONFLICT": "Конфликт типов: {types}",
     "SKIP": "Лист вне профиля книги клиента, пропущен целиком",
+    "TOO_MANY_COLS": "Слишком много колонок",
+    "BPK_HEADER_ROW": "Первая шапка не на строке 16",
 }
 
 # Листы книги клиента → вид разбора (CONTRACT «Excel заказчика»).
@@ -121,6 +123,11 @@ def _cell_text(value) -> str:
     return str(value).strip()
 
 
+def _has_cells_beyond(values: list, limit: int) -> bool:
+    """За пределом лимита колонок есть непустые ячейки."""
+    return any(_cell_text(v) for v in values[limit:])
+
+
 def parse_registry(data: bytes) -> list[PreviewRow]:
     """Потоковый разбор профиля «Реестр» из всех листов с верной шапкой."""
     check_archive(data)
@@ -138,7 +145,7 @@ def parse_registry(data: bytes) -> list[PreviewRow]:
             header = None
             sheet_rows = 0
             for r_idx, row in enumerate(
-                ws.iter_rows(min_row=1, max_row=MAX_ROWS + 1, max_col=MAX_COLS),
+                ws.iter_rows(min_row=1, max_row=MAX_ROWS + 1),
                 start=1,
             ):
                 if r_idx > MAX_ROWS:
@@ -155,6 +162,12 @@ def parse_registry(data: bytes) -> list[PreviewRow]:
                         header = None
                         break  # лист другого профиля — пропускаем
                     sheets_found += 1
+                if _has_cells_beyond(values, MAX_COLS):
+                    raise ImportError400(
+                        f"Лист «{ws.title}»: слишком много колонок"
+                    )
+                values = values[:MAX_COLS]
+                if r_idx == 1:
                     continue
                 raw = _cell_text(values[0] if values else None)
                 ctype = _cell_text(values[1] if len(values) > 1 else None)
@@ -265,12 +278,19 @@ def _book_simple_sheet(ws, kind, rows, seen) -> None:
     if kind in ("rent", "rent_kld"):
         type_col = 2  # C
     for r_idx, row in enumerate(
-        ws.iter_rows(min_row=1, max_row=MAX_ROWS + 1, max_col=BOOK_MAX_COLS),
+        ws.iter_rows(min_row=1, max_row=MAX_ROWS + 1),
         start=1,
     ):
         if r_idx > MAX_ROWS:
             raise ImportError400(f"Лист «{ws.title}»: больше {MAX_ROWS} строк")
         values = [c.value for c in row]
+        if _has_cells_beyond(values, BOOK_MAX_COLS):
+            rows.append(PreviewRow(
+                ws.title, 1, "", "", "", "SKIP",
+                BOOK_REASONS["TOO_MANY_COLS"], None,
+            ))
+            return
+        values = values[:BOOK_MAX_COLS]
 
         def cell(i):
             return _text(values[i]) if len(values) > i else ""
@@ -308,18 +328,31 @@ def _book_bpk_sheet(ws, rows, seen) -> None:
     found_header = False
     empties = 0
     for r_idx, row in enumerate(
-        ws.iter_rows(min_row=1, max_row=MAX_ROWS + 1, max_col=BOOK_MAX_COLS),
+        ws.iter_rows(min_row=1, max_row=MAX_ROWS + 1),
         start=1,
     ):
         if r_idx > MAX_ROWS:
             raise ImportError400(f"Лист «{ws.title}»: больше {MAX_ROWS} строк")
         values = [c.value for c in row]
+        if _has_cells_beyond(values, BOOK_MAX_COLS):
+            rows.append(PreviewRow(
+                ws.title, 1, "", "", "", "SKIP",
+                BOOK_REASONS["TOO_MANY_COLS"], None,
+            ))
+            return
+        values = values[:BOOK_MAX_COLS]
 
         def cell(i):
             return _text(values[i]) if len(values) > i else ""
 
         b, c, d = cell(1), cell(2), cell(3)
         if b == "Тип размер" and c == "КТК" and d == "вес тары":
+            if not found_header and r_idx != 16:
+                rows.append(PreviewRow(
+                    ws.title, r_idx, "", "", "", "SKIP",
+                    BOOK_REASONS["BPK_HEADER_ROW"], None,
+                ))
+                return
             in_block = True
             found_header = True
             empties = 0
