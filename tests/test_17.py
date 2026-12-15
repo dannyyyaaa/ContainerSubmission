@@ -181,7 +181,7 @@ def test_repair_open_has_no_costs(tmp_path):
     """Во время открытого ремонта: группа «в ремонте» 1, затрат нет."""
     app, passwords = setup_park(tmp_path, key="t17-b", stage="repair_open")
     client = TestClient(app)
-    login(client, "terminal", passwords["terminal"])
+    login(client, "manager", passwords["manager"])
     html = get_summary(client, at="2026-12-05T10:30")
     assert group_count(html, "repair") == 1
     assert group_count(html, "in_use") == 0
@@ -214,7 +214,7 @@ def test_period_bounds_exclusive_end(tmp_path):
     """Границы [начало, конец): ремонт 05.12 11:00 учитывается строго внутри."""
     app, passwords = setup_park(tmp_path, key="t17-d", stage="finished")
     client = TestClient(app)
-    login(client, "dispatcher", passwords["dispatcher"])
+    login(client, "accountant", passwords["accountant"])
     at = "2026-12-10T00:00"
     before = get_summary(client, at=at, start="2026-12-01", end="2026-12-05")
     assert costs_total(before) == "0,00"

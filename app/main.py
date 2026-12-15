@@ -291,23 +291,29 @@ def create_app(config: dict | None = None) -> FastAPI:
             return HTMLResponse(
                 "Конец периода должен быть позже начала", status_code=400
             )
+        show_finance = user["role"] in ("manager", "accountant")
         conn = db.connect(cfg["db_path"])
         try:
             groups = summary.fleet_groups(conn, as_of)
-            cost_rows, costs_total = summary.repair_costs(
-                conn, start_utc, end_utc, as_of
-            )
+            if show_finance:
+                cost_rows, costs_total = summary.repair_costs(
+                    conn, start_utc, end_utc, as_of
+                )
         finally:
             conn.close()
-        costs = [
-            {
-                "number": r["number"],
-                "event_id": r["event_id"],
-                "at_msk": to_msk(r["occurred_at"]),
-                "cost_rub": billing.format_rub(r["cost_kop"]),
-            }
-            for r in cost_rows
-        ]
+        costs = (
+            [
+                {
+                    "number": r["number"],
+                    "event_id": r["event_id"],
+                    "at_msk": to_msk(r["occurred_at"]),
+                    "cost_rub": billing.format_rub(r["cost_kop"]),
+                }
+                for r in cost_rows
+            ]
+            if show_finance
+            else []
+        )
         return templates.TemplateResponse(
             request,
             "summary.html",
@@ -320,8 +326,11 @@ def create_app(config: dict | None = None) -> FastAPI:
                 "total": sum(len(v) for v in groups.values()),
                 "groups_sum": sum(len(v) for v in groups.values()),
                 "msg": messages,
+                "show_finance": show_finance,
                 "costs": costs,
-                "costs_total_rub": billing.format_rub(costs_total),
+                "costs_total_rub": billing.format_rub(costs_total)
+                if show_finance
+                else None,
                 "at": at or "",
                 "at_msk": to_msk(as_of),
                 "start": start,
@@ -845,7 +854,7 @@ def create_app(config: dict | None = None) -> FastAPI:
         damaged = str(form.get("damaged", "")) in ("on", "true", "1")
         photo = form.get("photo")
         has_photo = hasattr(photo, "filename") and bool(photo.filename)
-        if not description:
+        if damaged and not description:
             return render_inspection(
                 request, user, number, error="нужно описание дефекта"
             )

@@ -130,9 +130,15 @@ def build_payload(kind: str, data: dict) -> tuple:
         data["rate_kop"] = _require_int(data.get("rate_kop"), "rate_kop")
         data["free_days"] = _require_int(data.get("free_days"), "free_days")
     if kind == "INSPECTED":
-        data["description"] = _require_str(data.get("description"), "description")
         if not isinstance(data.get("damaged"), bool):
             raise EventError("damaged: нужен булево значение")
+        if data["damaged"]:
+            data["description"] = _require_str(
+                data.get("description"), "description"
+            )
+        else:
+            desc = data.get("description")
+            data["description"] = desc.strip() if isinstance(desc, str) else ""
     if kind == "REPAIR_STARTED":
         data["contractor"] = _require_str(data.get("contractor"), "contractor")
     if kind == "REPAIR_FINISHED":

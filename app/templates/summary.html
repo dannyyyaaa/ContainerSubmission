@@ -74,6 +74,9 @@
     </section>
     <section class="card">
       <h2>Расходы на ремонт за период [{{ start_msk }}, {{ end_msk }})</h2>
+      {% if not show_finance %}
+      <p class="costs-hidden">Доступно менеджеру и бухгалтеру</p>
+      {% else %}
       <p class="costs-total">Итого за период: {{ costs_total_rub }} руб.</p>
       {% if costs %}
       <div class="table-wrap">
@@ -95,6 +98,7 @@
       </div>
       {% else %}
       <p class="empty">Завершённых ремонтов в периоде нет.</p>
+      {% endif %}
       {% endif %}
     </section>
   </main>

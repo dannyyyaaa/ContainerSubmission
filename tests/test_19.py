@@ -198,7 +198,9 @@ def five_steps(data_dir, key="t19"):
     assert re.search(
         r'data-group="idle".*?<td class="count">1</td>', late, re.DOTALL
     )
-    assert "Итого за период: 3200,00 руб." in late
+    assert "3200,00" not in late  # диспетчер не видит финансовые детали
+    late_m = manager.get("/summary", params={"at": "2026-12-06T00:00"}).text
+    assert "Итого за период: 3200,00 руб." in late_m
     return app, passwords
 
 
