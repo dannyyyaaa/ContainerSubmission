@@ -26,6 +26,32 @@
     </form>
   </header>
   <main>
+    <section class="stats" aria-label="Показатели парка">
+      <a class="stat stat-accent" href="/">
+        <span class="stat-label">Всего в парке</span>
+        <span class="stat-value" data-stat="total">{{ stats["total"] }}</span>
+      </a>
+      <a class="stat stat-info" href="/?status=in_use">
+        <span class="stat-label">В работе</span>
+        <span class="stat-value" data-stat="in_use">{{ stats["in_use"] }}</span>
+      </a>
+      <a class="stat stat-ok" href="/?status=idle">
+        <span class="stat-label">Простаивают</span>
+        <span class="stat-value" data-stat="idle">{{ stats["idle"] }}</span>
+      </a>
+      <a class="stat stat-warn" href="/?status=repair">
+        <span class="stat-label">В ремонте</span>
+        <span class="stat-value" data-stat="repair">{{ stats["repair"] }}</span>
+      </a>
+      <a class="stat stat-danger" href="/?status=damaged">
+        <span class="stat-label">Повреждены</span>
+        <span class="stat-value" data-stat="damaged">{{ stats["damaged"] }}</span>
+      </a>
+      <a class="stat" href="/?status=unknown">
+        <span class="stat-label">Нет данных</span>
+        <span class="stat-value" data-stat="unknown">{{ stats["unknown"] }}</span>
+      </a>
+    </section>
     <section class="card">
       <h2>Поиск и фильтры</h2>
       <form action="/" method="get" class="filter-form">
@@ -60,11 +86,11 @@
         <button type="submit">Найти</button>
       </form>
       <div class="chips" aria-label="Быстрые фильтры">
-        <a class="chip-filter" href="/?status=in_use">В работе</a>
-        <a class="chip-filter" href="/?status=idle">Простаивают</a>
-        <a class="chip-filter" href="/?status=repair">В ремонте</a>
-        <a class="chip-filter" href="/?status=damaged">Повреждены</a>
-        <a class="chip-filter" href="/?trip=no">Без рейса</a>
+        <a class="chip-filter{% if status == "in_use" %} active{% endif %}" href="/?status=in_use">В работе</a>
+        <a class="chip-filter{% if status == "idle" %} active{% endif %}" href="/?status=idle">Простаивают</a>
+        <a class="chip-filter{% if status == "repair" %} active{% endif %}" href="/?status=repair">В ремонте</a>
+        <a class="chip-filter{% if status == "damaged" %} active{% endif %}" href="/?status=damaged">Повреждены</a>
+        <a class="chip-filter{% if trip == "no" %} active{% endif %}" href="/?trip=no">Без рейса</a>
         <a class="chip-filter" href="/">Сбросить фильтры</a>
       </div>
     </section>

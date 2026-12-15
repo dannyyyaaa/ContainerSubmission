@@ -7,18 +7,22 @@
   <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-  <main>
+  <main class="login-wrap">
     <div class="login-card">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true"></span>
+      </div>
       <h1>Где мой контейнер?</h1>
+      <p class="login-tagline">Парк контейнеров: поиск, рейсы, аренда, ремонт и счета в одном окне</p>
       {% if error %}
       <p class="error" role="alert">Ошибка входа: {{ error }}</p>
       {% endif %}
       <form action="/login" method="post">
         <label for="login">Логин
-          <input type="text" id="login" name="login" required>
+          <input type="text" id="login" name="login" required autocomplete="username">
         </label>
         <label for="password">Пароль
-          <input type="password" id="password" name="password" required>
+          <input type="password" id="password" name="password" required autocomplete="current-password">
         </label>
         <button type="submit">Войти</button>
       </form>

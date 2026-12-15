@@ -209,8 +209,20 @@ def create_app(config: dict | None = None) -> FastAPI:
                 params,
             ).fetchall()
             states = batch_states(conn, rows)
+            if norm:
+                park_rows = conn.execute(
+                    "SELECT id, number, type FROM containers"
+                ).fetchall()
+                park_states = batch_states(conn, park_rows)
+            else:
+                park_rows, park_states = rows, states
         finally:
             conn.close()
+        stats = {"total": len(park_rows)}
+        for key in STATUS_RU:
+            stats[key] = 0
+        for r in park_rows:
+            stats[park_states[r["id"]].status] += 1
         items = []
         needle = location.strip().lower()
         for r in rows:
@@ -236,6 +248,7 @@ def create_app(config: dict | None = None) -> FastAPI:
                 "containers": page_items,
                 "user": user,
                 "csrf": user["csrf"],
+                "stats": stats,
                 "q": q or "",
                 "location": location,
                 "status": status,
