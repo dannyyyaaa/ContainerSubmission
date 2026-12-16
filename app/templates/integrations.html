@@ -1,0 +1,27 @@
+{% extends "_base.html" %}
+{% set active_page = "documents" %}
+{% block title %}Интеграции — Где мой контейнер?{% endblock %}
+{% block page_title %}Реестр интеграций{% endblock %}
+{% block page_subtitle %}Провайдеры обмена, режим работы и сохранённые операции.{% endblock %}
+{% block content %}
+<p><a class="btn-secondary button" href="/documents">К документам</a></p>
+<section class="card">
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Имя</th><th>Назначение</th><th>Режим</th><th>Операций</th><th>Последняя операция</th><th>Последняя ошибка</th></tr></thead>
+      <tbody>
+      {% for provider in providers %}
+        <tr>
+          <td><strong>{{ provider.name }}</strong></td>
+          <td>{{ provider.purpose }}</td>
+          <td><span class="chip">{{ provider.mode }}</span></td>
+          <td class="numeric">{{ provider.operations }}</td>
+          <td class="mono">{{ provider.last_operation }}</td>
+          <td>{% if provider.last_error %}<span class="error-text">{{ provider.last_error }}</span>{% else %}—{% endif %}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

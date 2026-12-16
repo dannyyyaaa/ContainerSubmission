@@ -240,6 +240,21 @@
       <p class="empty">Ремонтов пока нет.</p>
       {% endif %}
     </section>
+    {% if show_finance %}
+    <section class="card">
+      <h2>Документы</h2>
+      {% if container_documents %}
+      <ul class="inspection-list">
+        {% for doc in container_documents %}
+        <li><a href="/documents">{{ doc.type_ru }}</a> <span class="mono">{{ doc.number or "ещё не создан" }}</span><br>
+          <small>{{ doc.date_msk }} · <span class="chip edo-{{ doc.status }}">{{ doc.status_ru }}</span></small>
+          {% if doc.last_error %}<br><small class="error-text">{{ doc.last_error }}</small>{% endif %}
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}<p class="empty">Документов пока нет.</p>{% endif %}
+    </section>
+    {% endif %}
     <section class="card">
       <h2>Осмотр</h2>
       {% if returned %}

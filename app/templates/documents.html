@@ -1,0 +1,71 @@
+{% extends "_base.html" %}
+{% set active_page = "documents" %}
+{% block title %}Документы — Где мой контейнер?{% endblock %}
+{% block page_title %}Документы{% endblock %}
+{% block page_subtitle %}Акты и счета формируются из начислений и завершённых ремонтов.{% endblock %}
+{% block content %}
+{% if ok %}<p class="ok" role="status">{{ ok }}</p>{% endif %}
+{% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+<p class="diadoc-stub">Заглушка Контур.Диадок: демонстрационный обмен, не реальный сервис</p>
+<p><a class="btn-secondary button" href="/integrations">Реестр интеграций</a></p>
+<section class="card">
+  <h2>Тип документа</h2>
+  <div class="chips" aria-label="Фильтр по типу">
+    <a class="chip-filter{% if not selected_type %} active{% endif %}" href="{{ filter_url('') }}">Все типы</a>
+    {% for key, label in type_ru.items() %}
+    <a class="chip-filter{% if selected_type == key %} active{% endif %}" href="{{ filter_url(key) }}">{{ label }}</a>
+    {% endfor %}
+  </div>
+  <h2>Статус обмена</h2>
+  <div class="chips" aria-label="Фильтр по статусу обмена">
+    <a class="chip-filter{% if not selected_status %} active{% endif %}" href="{{ filter_url(exchange_status='') }}">Все статусы</a>
+    {% for key, label in status_ru.items() %}
+    <a class="chip-filter{% if selected_status == key %} active{% endif %}" href="{{ filter_url(exchange_status=key) }}">{{ label }}</a>
+    {% endfor %}
+  </div>
+</section>
+<section class="card">
+  <h2>Реестр документов</h2>
+  {% if documents %}
+  <div class="table-wrap documents-table-wrap">
+    <table class="documents-table">
+      <thead><tr><th>Тип</th><th>Номер</th><th>Контейнер</th><th>Контрагент</th><th>Сумма, руб.</th><th>Дата</th><th>Статус обмена</th>{% if user["role"] == "accountant" %}<th>Действия</th>{% endif %}</tr></thead>
+      <tbody>
+      {% for doc in documents %}
+        <tr>
+          <td>{{ doc.type_ru }}</td>
+          <td class="mono">{{ doc.number or "ещё не создан" }}</td>
+          <td><a class="mono number-link" href="/containers/{{ doc.container }}">{{ doc.container }}</a></td>
+          <td>{{ doc.counterparty }}</td>
+          <td class="rub">{{ doc.amount_rub }}</td>
+          <td>{{ doc.date_msk }}</td>
+          <td><span class="chip edo-{{ doc.status }}">{{ doc.status_ru }}</span>{% if doc.last_error %}<br><small class="error-text">{{ doc.last_error }}</small>{% endif %}</td>
+          {% if user["role"] == "accountant" %}
+          <td class="document-actions">
+            {% if doc.kind == "invoice" %}
+            <form action="/charges/{{ doc.source_id }}/send" method="post" class="inline-form">
+              <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="return_to" value="documents">
+              <button type="submit">Отправить в 1С:Фреш</button>
+            </form>
+            <form action="/charges/{{ doc.source_id }}/refresh" method="post" class="inline-form">
+              <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="return_to" value="documents">
+              <button type="submit" class="btn-secondary">Обновить статус</button>
+            </form>
+            {% else %}
+            <form action="/documents/{{ doc.doc_key }}/send" method="post" class="inline-form">
+              <input type="hidden" name="csrf" value="{{ csrf }}"><button type="submit">Отправить в Диадок</button>
+            </form>
+            <form action="/documents/{{ doc.doc_key }}/refresh" method="post" class="inline-form">
+              <input type="hidden" name="csrf" value="{{ csrf }}"><button type="submit" class="btn-secondary">Обновить статус</button>
+            </form>
+            {% endif %}
+          </td>
+          {% endif %}
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}<p class="empty">Документы по выбранным фильтрам не найдены.</p>{% endif %}
+</section>
+{% endblock %}

@@ -12,8 +12,8 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 from . import (
-    auth, billing, db, events, exchange, finance, fresh, imports, iso, messages,
-    photos, repairs, summary,
+    auth, billing, db, diadoc, documents, events, exchange, finance, fresh, imports,
+    integrations, iso, messages, photos, repairs, summary,
 )
 from .status_style import STATUS_STYLE, TRUCK_CAB, TRUCK_WINDOW
 
@@ -580,6 +580,10 @@ def create_app(config: dict | None = None) -> FastAPI:
                     (container["id"],),
                 ).fetchall()
             }
+            document_rows = (
+                documents.list_documents(conn, container["id"])
+                if user["role"] in ("manager", "accountant") else []
+            )
         finally:
             conn.close()
         evts = [events.Event.from_row(r) for r in ev_rows]
@@ -659,6 +663,10 @@ def create_app(config: dict | None = None) -> FastAPI:
                     for action in ("issue", "return")
                 },
                 "repairs_list": repairs_list,
+                "container_documents": [
+                    {**item, "date_msk": to_msk(item["date"])}
+                    for item in document_rows
+                ],
                 "show_finance": show_finance,
                 "repair_keys": {
                     action: secrets.token_urlsafe(16)
@@ -714,12 +722,13 @@ def create_app(config: dict | None = None) -> FastAPI:
                 app, cfg["db_path"], user, cookie, charge_id
             )
             ok = f"статус счёта: {status}" if status else None
+        destination = "/documents" if form.get("return_to") == "documents" else f"/containers/{number}"
         if error:
             return RedirectResponse(
-                f"/containers/{number}?error={quote(error)}", status_code=303
+                f"{destination}?error={quote(error)}", status_code=303
             )
         return RedirectResponse(
-            f"/containers/{number}?ok={quote(ok)}", status_code=303
+            f"{destination}?ok={quote(ok)}", status_code=303
         )
 
     @app.post("/charges/{charge_id}/send", response_class=HTMLResponse)
@@ -730,6 +739,145 @@ def create_app(config: dict | None = None) -> FastAPI:
     async def charge_refresh(request: Request, charge_id: int):
         return await charge_exchange(request, charge_id, "refresh")
 
+    @app.get("/documents", response_class=HTMLResponse)
+    def documents_page(
+        request: Request, type: str = "", status: str = "",
+        ok: str | None = None, error: str | None = None,
+    ):
+        user = current_user(request)
+        if user is None:
+            return login_redirect()
+        if require_role(user, "manager", "accountant"):
+            return HTMLResponse("Доступно менеджеру и бухгалтеру", status_code=403)
+        conn = db.connect(cfg["db_path"])
+        try:
+            rows = documents.list_documents(conn)
+        finally:
+            conn.close()
+        items = [
+            {**item, "date_msk": to_msk(item["date"])}
+            for item in rows
+            if (not type or item["kind"] == type)
+            and (not status or item["status"] == status)
+        ]
+        def filter_url(kind=None, exchange_status=None):
+            params = {
+                "type": type if kind is None else kind,
+                "status": status if exchange_status is None else exchange_status,
+            }
+            query = urlencode({key: value for key, value in params.items() if value})
+            return "/documents" + (f"?{query}" if query else "")
+        return templates.TemplateResponse(
+            request,
+            "documents.html",
+            {
+                "user": user,
+                "csrf": user["csrf"],
+                "msg": messages,
+                "documents": items,
+                "selected_type": type,
+                "selected_status": status,
+                "filter_url": filter_url,
+                "type_ru": documents.TYPE_RU,
+                "status_ru": documents.STATUS_RU,
+                "ok": ok,
+                "error": error,
+            },
+        )
+
+    async def document_exchange(request: Request, doc_key: str, action: str):
+        user = current_user(request)
+        if user is None:
+            return login_redirect()
+        if require_role(user, "accountant"):
+            return HTMLResponse("Обмен с Диадок доступен бухгалтеру", status_code=403)
+        form = await request.form()
+        if not auth.check_csrf(user, form.get("csrf")):
+            return HTMLResponse("Неверный CSRF-токен", status_code=403)
+        cookie = request.cookies.get(auth.SESSION_COOKIE)
+        if action == "send":
+            number, error = await diadoc.send_document(
+                app, cfg["db_path"], user, cookie, doc_key
+            )
+            ok = f"документ {number} отправлен" if number else None
+        else:
+            status, error = await diadoc.refresh_document(
+                app, cfg["db_path"], user, cookie, doc_key
+            )
+            ok = f"статус документа: {documents.STATUS_RU.get(status, status)}" if status else None
+        if error:
+            return RedirectResponse(f"/documents?error={quote(error)}", status_code=303)
+        return RedirectResponse(f"/documents?ok={quote(ok)}", status_code=303)
+
+    @app.post("/documents/{doc_key}/send", response_class=HTMLResponse)
+    async def document_send(request: Request, doc_key: str):
+        return await document_exchange(request, doc_key, "send")
+
+    @app.post("/documents/{doc_key}/refresh", response_class=HTMLResponse)
+    async def document_refresh(request: Request, doc_key: str):
+        return await document_exchange(request, doc_key, "refresh")
+
+    @app.get("/integrations", response_class=HTMLResponse)
+    def integrations_page(request: Request):
+        user = current_user(request)
+        if user is None:
+            return login_redirect()
+        if require_role(user, "manager", "accountant"):
+            return HTMLResponse("Доступно менеджеру и бухгалтеру", status_code=403)
+        conn = db.connect(cfg["db_path"])
+        try:
+            registry = integrations.build_registry(conn)
+        finally:
+            conn.close()
+        return templates.TemplateResponse(
+            request,
+            "integrations.html",
+            {"user": user, "csrf": user["csrf"], "msg": messages, "providers": registry},
+        )
+
+    @app.post("/mock/diadoc/documents")
+    async def mock_diadoc_create(request: Request):
+        user = current_user(request)
+        if user is None:
+            return JSONResponse({"error": "требуется вход"}, status_code=401)
+        if require_role(user, "accountant"):
+            return JSONResponse({"error": "доступ запрещён"}, status_code=403)
+        if not auth.check_csrf(user, request.headers.get("x-csrf-token")):
+            return JSONResponse({"error": "неверный CSRF-токен"}, status_code=403)
+        key = request.headers.get("idempotency-key", "").strip()
+        if not key:
+            return JSONResponse({"error": "нужен заголовок Idempotency-Key"}, status_code=400)
+        try:
+            body = await request.json()
+        except ValueError:
+            return JSONResponse({"error": "нужен JSON"}, status_code=400)
+        if not isinstance(body, dict):
+            return JSONResponse({"error": "нужен JSON-объект"}, status_code=400)
+        conn = db.connect(cfg["db_path"])
+        try:
+            with db.operation(conn):
+                result, status = diadoc.create_document(conn, key, body)
+        except diadoc.DiadocError as exc:
+            return JSONResponse({"error": str(exc)}, status_code=exc.status)
+        finally:
+            conn.close()
+        return JSONResponse(result, status_code=status)
+
+    @app.get("/mock/diadoc/documents/{number}")
+    def mock_diadoc_status(request: Request, number: str):
+        user = current_user(request)
+        if user is None:
+            return JSONResponse({"error": "требуется вход"}, status_code=401)
+        if require_role(user, "accountant"):
+            return JSONResponse({"error": "доступ запрещён"}, status_code=403)
+        conn = db.connect(cfg["db_path"])
+        try:
+            result = diadoc.get_document_status(conn, number)
+        finally:
+            conn.close()
+        if result is None:
+            return JSONResponse({"error": "документ не найден"}, status_code=404)
+        return JSONResponse(result)
 
     @app.post("/containers/{number}/events", response_class=HTMLResponse)
     async def container_event(request: Request, number: str):

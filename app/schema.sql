@@ -115,3 +115,22 @@ CREATE TABLE IF NOT EXISTS mock_receipts (
     number TEXT NOT NULL UNIQUE,
     status TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS edo_exchanges (
+    id INTEGER PRIMARY KEY,
+    doc_key TEXT NOT NULL UNIQUE,
+    idempotency_key TEXT NOT NULL UNIQUE,
+    provider TEXT NOT NULL,
+    status TEXT NOT NULL,
+    external_number TEXT UNIQUE,
+    last_error TEXT,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS mock_diadoc_receipts (
+    id INTEGER PRIMARY KEY,
+    key TEXT NOT NULL UNIQUE,
+    body_hash TEXT NOT NULL,
+    number TEXT NOT NULL UNIQUE,
+    status TEXT NOT NULL
+);

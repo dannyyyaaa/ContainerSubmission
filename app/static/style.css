@@ -2206,6 +2206,44 @@ details.reason[open] {
   }
 }
 
+.dock-documents { color: #7550a8; }
+
+.diadoc-stub {
+  padding: 14px 18px;
+  color: #6b3500;
+  background: #fff0c2;
+  border: 2px solid #d49a1f;
+  border-radius: var(--radius-sm);
+  font-weight: 700;
+}
+
+.documents-table-wrap {
+  max-height: 65vh;
+  overflow: auto;
+}
+
+.documents-table {
+  min-width: 1080px;
+}
+
+.document-actions {
+  min-width: 210px;
+}
+
+.document-actions form {
+  margin-bottom: 8px;
+}
+
+.edo-sent { --dot: #3d5fbf; color: #294488; background: #e8eefc; }
+.edo-signed { --dot: #1f7a50; color: #1f6b46; background: #e2f4e9; }
+.edo-rejected,
+.edo-error { --dot: #b8382f; color: #9b2c25; background: #fbe6e4; }
+.edo-not_sent { --dot: #6b7280; }
+
+.error-text {
+  color: #9b2c25;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

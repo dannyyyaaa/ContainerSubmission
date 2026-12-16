@@ -76,6 +76,12 @@
         <span class="sr-only">Финансы</span><span class="dock-dot" aria-hidden="true"></span>
       </a>
       {% endif %}
+      {% if user["role"] in ("manager", "accountant") %}
+      <a href="/documents" title="Документы" class="dock-link dock-documents{% if active_page == 'documents' %} active{% endif %}"{% if active_page == 'documents' %} aria-current="page"{% endif %}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2h8l4 4v16H6zM14 2v5h5M9 12h6M9 16h6"/></svg>
+        <span class="sr-only">Документы</span><span class="dock-dot" aria-hidden="true"></span>
+      </a>
+      {% endif %}
       {% if user["role"] == "dispatcher" %}
       <a href="/import" title="Импорт" class="dock-link dock-import{% if active_page == 'import' %} active{% endif %}"{% if active_page == 'import' %} aria-current="page"{% endif %}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 17v4h16v-4"/></svg>
