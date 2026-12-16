@@ -30,6 +30,7 @@ EVENT_RU = {
 }
 MSK = timezone(timedelta(hours=3))
 RENT_ATTENTION_DAYS = 3
+IDLE_ATTENTION_DAYS = 10
 REPAIR_ATTENTION_HOURS = 24
 RULES_TEXT = (
     "Группы по приоритету: в ремонте; в работе (рейс или открытая аренда); "
@@ -198,6 +199,7 @@ def attention_items(
     items = []
     ids = [row["id"] for row in rows]
     starts = {}
+    last_seen = {}
     if ids:
         marks = ",".join("?" * len(ids))
         event_rows = conn.execute(
@@ -208,6 +210,14 @@ def attention_items(
         ).fetchall()
         for event in event_rows:
             starts[(event["container_id"], event["kind"])] = event["occurred_at"]
+        last_rows = conn.execute(
+            "SELECT container_id, MAX(occurred_at) AS last_at FROM events"
+            f" WHERE container_id IN ({marks}) AND occurred_at <= ?"
+            " GROUP BY container_id",
+            (*ids, as_of),
+        ).fetchall()
+        for event in last_rows:
+            last_seen[event["container_id"]] = event["last_at"]
     moment = events.parse_utc(as_of)
     for row in rows:
         state = states[row["id"]]
@@ -231,6 +241,15 @@ def attention_items(
                     items.append({
                         "number": row["number"], "kind": "rent",
                         "label": f"Аренда открыта {days} дн., порог {RENT_ATTENTION_DAYS} дн.",
+                    })
+        if state.status == "idle":
+            last = last_seen.get(row["id"])
+            if last is not None:
+                days = (moment - events.parse_utc(last)).days
+                if days >= IDLE_ATTENTION_DAYS:
+                    items.append({
+                        "number": row["number"], "kind": "idle",
+                        "label": f"Простой без рейса {days} дн., порог {IDLE_ATTENTION_DAYS} дн.",
                     })
     if include_invoice_errors:
         invoice_rows = conn.execute(

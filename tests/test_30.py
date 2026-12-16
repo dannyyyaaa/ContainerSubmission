@@ -170,10 +170,11 @@ def test_attention_matches_cards_and_bell(scenario):
         "damaged": ("TEST000002", "st-damaged"),
         "repair": ("TEST000003", "st-repair"),
         "rent": ("TEST000004", "st-in_use"),
+        "idle": ("TEST000005", "st-idle"),
     }
     html = clients["dispatcher"].get("/", params={"as_of": AS_OF_PARAM}).text
-    assert 'class="notification-count" aria-hidden="true">3</span>' in html
-    assert html.count("data-attention-kind=") == 3
+    assert 'class="notification-count" aria-hidden="true">4</span>' in html
+    assert html.count("data-attention-kind=") == 4
     for kind, (number, chip) in expected.items():
         assert f'data-attention-kind="{kind}"' in html
         assert f'href="/containers/{number}?as_of={AS_OF_PARAM.replace(":", "%3A")}"' in html
@@ -182,7 +183,7 @@ def test_attention_matches_cards_and_bell(scenario):
         ).text
         assert f'class="status-truck status-truck-lg {chip}"' in card
     accountant = clients["accountant"].get("/", params={"as_of": AS_OF_PARAM}).text
-    assert 'class="notification-count" aria-hidden="true">4</span>' in accountant
+    assert 'class="notification-count" aria-hidden="true">5</span>' in accountant
     assert 'data-attention-kind="invoice"' in accountant
     assert "Счёт с ошибкой отправки" in accountant
     assert "Синтетическая ошибка отправки" not in accountant

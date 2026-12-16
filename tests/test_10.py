@@ -112,19 +112,19 @@ def test_board_shows_trip_and_filters(tmp_path):
     hit = client.get("/", params={"location": "Север"}).text
     assert NUMBER in hit
     miss = client.get("/", params={"location": "Юг"}).text
-    assert f'/containers/{NUMBER}' not in miss
+    assert f'number-link" href="/containers/{NUMBER}' not in miss
 
     # фильтр по статусу: после UNASSIGNED контейнер в простое
     assert NUMBER in client.get("/", params={"status": "idle"}).text
-    assert f'/containers/{NUMBER}' not in client.get("/", params={"status": "in_use"}).text
+    assert f'number-link" href="/containers/{NUMBER}' not in client.get("/", params={"status": "in_use"}).text
 
     # фильтр по загрузке: LOAD_SET laden
     assert NUMBER in client.get("/", params={"load": "laden"}).text
-    assert f'/containers/{NUMBER}' not in client.get("/", params={"load": "empty"}).text
+    assert f'number-link" href="/containers/{NUMBER}' not in client.get("/", params={"load": "empty"}).text
 
     # фильтр по наличию рейса: назначение снято
     assert NUMBER in client.get("/", params={"trip": "no"}).text
-    assert f'/containers/{NUMBER}' not in client.get("/", params={"trip": "yes"}).text
+    assert f'number-link" href="/containers/{NUMBER}' not in client.get("/", params={"trip": "yes"}).text
 
     # рейс виден в фильтре «есть рейс» сразу после ASSIGNED — проверим на
     # другом клиенте до снятия назначения
