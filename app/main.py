@@ -1697,6 +1697,22 @@ def create_app(config: dict | None = None) -> FastAPI:
             filename="demo.xlsx",
         )
 
+    @app.get("/import/example-events")
+    def import_example_events(request: Request):
+        user = current_user(request)
+        if user is None:
+            return login_redirect()
+        if require_role(user, "dispatcher"):
+            return HTMLResponse(
+                messages.forbidden("импорт реестра и книги оборудования", ("dispatcher",)),
+                status_code=403,
+            )
+        return Response(
+            imports.sample_events_bytes(),
+            media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            headers={"Content-Disposition": 'attachment; filename="events-demo.xlsx"'},
+        )
+
     @app.post("/imports/preview", response_class=HTMLResponse)
     async def imports_preview(
         request: Request,
@@ -1719,6 +1735,7 @@ def create_app(config: dict | None = None) -> FastAPI:
             imports.PROFILE_REGISTRY,
             imports.PROFILE_BOOK,
             imports.PROFILE_EQUIPMENT,
+            imports.PROFILE_EVENTS,
         ):
             return HTMLResponse("Неизвестный профиль импорта", status_code=400)
         if not (file.filename or "").lower().endswith(".xlsx"):
@@ -1728,7 +1745,9 @@ def create_app(config: dict | None = None) -> FastAPI:
         data = await file.read(imports.MAX_FILE_BYTES + 1)
         try:
             if profile == imports.PROFILE_AUTO:
-                profile, rows = imports.parse_auto(data)
+                profile = imports.detect_profile(data)
+            if profile == imports.PROFILE_EVENTS:
+                rows = imports.parse_events(data)
             elif profile == imports.PROFILE_BOOK:
                 rows = imports.parse_book(data)
             elif profile == imports.PROFILE_EQUIPMENT:
@@ -1740,9 +1759,14 @@ def create_app(config: dict | None = None) -> FastAPI:
         conn = db.connect(cfg["db_path"])
         try:
             with db.operation(conn):
-                import_id = imports.save_import(
-                    conn, data, rows, user["id"], profile=profile
-                )
+                if profile == imports.PROFILE_EVENTS:
+                    import_id = imports.save_event_import(
+                        conn, data, rows, user["id"]
+                    )
+                else:
+                    import_id = imports.save_import(
+                        conn, data, rows, user["id"], profile=profile
+                    )
         finally:
             conn.close()
         return RedirectResponse(f"/imports/{import_id}", status_code=303)
@@ -1794,11 +1818,14 @@ def create_app(config: dict | None = None) -> FastAPI:
                 return HTMLResponse(
                     "Пакет принадлежит другому пользователю", status_code=403
                 )
-            shown = imports.read_rows(conn, import_id)
+            if imp["profile"] == imports.PROFILE_EVENTS:
+                shown = imports.read_event_rows(conn, import_id)
+            else:
+                shown = imports.read_rows(conn, import_id)
         finally:
             conn.close()
         for row in shown:
-            if row["result"] == "CHECK_DIGIT":
+            if row["result"] == "CHECK_DIGIT" and "expected_digit" in row:
                 row["reason"] = messages.check_digit_reason(row["expected_digit"])
         total_rows = len(shown)
         result_options = sorted({row["result"] for row in shown})
@@ -1863,7 +1890,17 @@ def create_app(config: dict | None = None) -> FastAPI:
         try:
             try:
                 with db.operation(conn):
-                    created = imports.confirm_import(conn, import_id, user["id"])
+                    profile = conn.execute(
+                        "SELECT profile FROM imports WHERE id = ?", (import_id,)
+                    ).fetchone()
+                    if profile is not None and profile["profile"] == imports.PROFILE_EVENTS:
+                        created = imports.confirm_event_import(
+                            conn, import_id, user["id"]
+                        )
+                    else:
+                        created = imports.confirm_import(
+                            conn, import_id, user["id"]
+                        )
             except imports.ImportError400 as exc:
                 status = 404 if str(exc) == "Пакет не найден" else 400
                 return HTMLResponse(str(exc), status_code=status)

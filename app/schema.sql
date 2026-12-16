@@ -43,6 +43,22 @@ CREATE TABLE IF NOT EXISTS import_rows (
     UNIQUE (import_id, sheet, row_no)
 );
 
+CREATE TABLE IF NOT EXISTS import_event_rows (
+    id INTEGER PRIMARY KEY,
+    import_id INTEGER NOT NULL REFERENCES imports(id),
+    sheet TEXT NOT NULL,
+    row_no INTEGER NOT NULL,
+    raw_number TEXT,
+    normalized TEXT,
+    kind TEXT,
+    occurred_at TEXT,
+    payload_json TEXT,
+    reason_text TEXT,
+    result TEXT NOT NULL,
+    error TEXT,
+    UNIQUE (import_id, sheet, row_no)
+);
+
 CREATE TABLE IF NOT EXISTS events (
     id INTEGER PRIMARY KEY,
     container_id INTEGER NOT NULL REFERENCES containers(id),

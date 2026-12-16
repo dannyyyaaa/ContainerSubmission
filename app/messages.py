@@ -111,6 +111,12 @@ IMPORT_RESULT_WORDS = {
     "REVIEW": "Требует проверки",
     "TYPE_CONFLICT": "Конфликт типов",
     "SKIP": "Пропущено",
+    "APPLIED": "Записано",
+    "NO_CONTAINER": "Нет в реестре",
+    "BAD_KIND": "Неизвестное событие",
+    "BAD_TIME": "Неверное время",
+    "BAD_FIELD": "Неверное поле",
+    "APPLY_ERROR": "Отклонено",
 }
 
 
