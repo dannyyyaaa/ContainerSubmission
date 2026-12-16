@@ -30,7 +30,8 @@
       <p class="hint">Строк: {{ rows|length }}. Книга клиента даёт только кандидатов в реестр:
       события и начисления не создаются.</p>
       {% else %}
-      <p class="hint">Строк: {{ rows|length }}. Карточки будут созданы после подтверждения.</p>
+      <p class="hint">Строк: {{ rows|length }}. Карточки будут созданы после подтверждения.
+      {% if profile == "equipment" %}Из книги оборудования не создаются события и начисления.{% endif %}</p>
       <form action="/imports/{{ import_id }}/confirm" method="post">
         <input type="hidden" name="csrf" value="{{ csrf }}">
         <button type="submit">Подтвердить импорт</button>

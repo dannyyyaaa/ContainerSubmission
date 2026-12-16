@@ -1012,7 +1012,7 @@ def create_app(config: dict | None = None) -> FastAPI:
             return login_redirect()
         if require_role(user, "dispatcher"):
             return HTMLResponse(
-                messages.forbidden("импорт реестра и книги клиента", ("dispatcher",)),
+                messages.forbidden("импорт реестра и книги оборудования", ("dispatcher",)),
                 status_code=403,
             )
         return templates.TemplateResponse(
@@ -1028,7 +1028,7 @@ def create_app(config: dict | None = None) -> FastAPI:
             return login_redirect()
         if require_role(user, "dispatcher"):
             return HTMLResponse(
-                messages.forbidden("импорт реестра и книги клиента", ("dispatcher",)),
+                messages.forbidden("импорт реестра и книги оборудования", ("dispatcher",)),
                 status_code=403,
             )
         path = BASE_DIR.parent / "fixtures" / "demo.xlsx"
@@ -1044,7 +1044,7 @@ def create_app(config: dict | None = None) -> FastAPI:
     async def imports_preview(
         request: Request,
         csrf: str = Form(...),
-        profile: str = Form("registry"),
+        profile: str = Form("auto"),
         file: UploadFile = File(...),
     ):
         user = current_user(request)
@@ -1052,12 +1052,17 @@ def create_app(config: dict | None = None) -> FastAPI:
             return login_redirect()
         if require_role(user, "dispatcher"):
             return HTMLResponse(
-                messages.forbidden("импорт реестра и книги клиента", ("dispatcher",)),
+                messages.forbidden("импорт реестра и книги оборудования", ("dispatcher",)),
                 status_code=403,
             )
         if not auth.check_csrf(user, csrf):
             return HTMLResponse("Неверный CSRF-токен", status_code=403)
-        if profile not in (imports.PROFILE_REGISTRY, imports.PROFILE_BOOK):
+        if profile not in (
+            imports.PROFILE_AUTO,
+            imports.PROFILE_REGISTRY,
+            imports.PROFILE_BOOK,
+            imports.PROFILE_EQUIPMENT,
+        ):
             return HTMLResponse("Неизвестный профиль импорта", status_code=400)
         if not (file.filename or "").lower().endswith(".xlsx"):
             return HTMLResponse(
@@ -1065,8 +1070,12 @@ def create_app(config: dict | None = None) -> FastAPI:
             )
         data = await file.read(imports.MAX_FILE_BYTES + 1)
         try:
-            if profile == imports.PROFILE_BOOK:
+            if profile == imports.PROFILE_AUTO:
+                profile, rows = imports.parse_auto(data)
+            elif profile == imports.PROFILE_BOOK:
                 rows = imports.parse_book(data)
+            elif profile == imports.PROFILE_EQUIPMENT:
+                rows = imports.parse_equipment(data)
             else:
                 rows = imports.parse_registry(data)
         except imports.ImportError400 as exc:
@@ -1089,7 +1098,7 @@ def create_app(config: dict | None = None) -> FastAPI:
             return login_redirect()
         if require_role(user, "dispatcher"):
             return HTMLResponse(
-                messages.forbidden("импорт реестра и книги клиента", ("dispatcher",)),
+                messages.forbidden("импорт реестра и книги оборудования", ("dispatcher",)),
                 status_code=403,
             )
         if not auth.check_csrf(user, csrf):
@@ -1111,7 +1120,7 @@ def create_app(config: dict | None = None) -> FastAPI:
             return login_redirect()
         if require_role(user, "dispatcher"):
             return HTMLResponse(
-                messages.forbidden("импорт реестра и книги клиента", ("dispatcher",)),
+                messages.forbidden("импорт реестра и книги оборудования", ("dispatcher",)),
                 status_code=403,
             )
         conn = db.connect(cfg["db_path"])
@@ -1149,7 +1158,7 @@ def create_app(config: dict | None = None) -> FastAPI:
             return login_redirect()
         if require_role(user, "dispatcher"):
             return HTMLResponse(
-                messages.forbidden("импорт реестра и книги клиента", ("dispatcher",)),
+                messages.forbidden("импорт реестра и книги оборудования", ("dispatcher",)),
                 status_code=403,
             )
         if not auth.check_csrf(user, csrf):

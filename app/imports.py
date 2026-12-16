@@ -1,5 +1,4 @@
-"""Предпросмотр импорта XLSX: профили «Реестр» (A1 «Номер», B1 «Тип»)
-и «Книга клиента» (шесть листов CONTRACT, только кандидаты)."""
+"""Предпросмотр импорта XLSX: реестр, книга клиента и книга оборудования."""
 
 import hashlib
 import io
@@ -13,14 +12,17 @@ from openpyxl import Workbook, load_workbook
 
 from . import auth, iso
 
+PROFILE_AUTO = "auto"
 PROFILE_REGISTRY = "registry"
 PROFILE_BOOK = "book"
+PROFILE_EQUIPMENT = "equipment"
 
 MAX_FILE_BYTES = 5 * 1024 * 1024
 MAX_UNCOMPRESSED_BYTES = 50 * 1024 * 1024
 MAX_ROWS = 10000
 MAX_COLS = 10
 BOOK_MAX_COLS = 16
+EQUIPMENT_MAX_COLS = 64
 PAGE_SIZE = 50
 
 REASONS = {
@@ -54,6 +56,12 @@ BOOK_SHEETS = {
     "аренда из КЛД": "rent_kld",
 }
 
+EQUIPMENT_SHEETS = {
+    **BOOK_SHEETS,
+    "аренда из мск, спб": "rent",
+    "БИТ, ЮКОНТ, РОКОНОРД": "terminal",
+}
+
 _CYRILLIC = re.compile(r"[А-Яа-яЁё]")
 
 # Обязательные заголовки колонок книги клиента (CONTRACT «Excel заказчика»),
@@ -76,6 +84,15 @@ BOOK_HEADERS = {
         1: "Номер", 2: "Тип", 3: "Место", 5: "Забор", 9: "Ставка",
         10: "Рейс", 13: "Дислокация", 14: "Место возврата", 15: "Возврат",
     },
+}
+
+_NUMBER_HEADERS = {"номер", "номер ктк", "номер контейнера"}
+EQUIPMENT_HEADERS = {
+    "terminal": {1: _NUMBER_HEADERS},
+    "terms": {2: _NUMBER_HEADERS},
+    "repairs": {0: _NUMBER_HEADERS},
+    "rent": {1: _NUMBER_HEADERS, 2: {"тип", "тип ктк"}},
+    "rent_kld": {1: _NUMBER_HEADERS, 2: {"тип", "тип ктк"}},
 }
 
 
@@ -289,7 +306,17 @@ def _mark_type_conflicts(rows: list[PreviewRow]) -> None:
             )
 
 
-def _book_simple_sheet(ws, kind, rows, seen) -> None:
+def _equipment_header_ok(cell, kind) -> bool:
+    def key(value):
+        return re.sub(r"\s+", " ", value.lower().replace("ё", "е")).strip()
+
+    return all(
+        key(cell(col)) in titles
+        for col, titles in EQUIPMENT_HEADERS[kind].items()
+    )
+
+
+def _book_simple_sheet(ws, kind, rows, seen, equipment=False) -> None:
     """Листы с шапкой в строке 1 и фиксированной колонкой номера."""
     if kind == "terms":
         num_col, type_col, price_col = 2, None, None  # C
@@ -299,33 +326,39 @@ def _book_simple_sheet(ws, kind, rows, seen) -> None:
         num_col, type_col, price_col = 1, None, None  # B
     if kind in ("rent", "rent_kld"):
         type_col = 2  # C
+    max_cols = EQUIPMENT_MAX_COLS if equipment else BOOK_MAX_COLS
+    profile_name = "книги оборудования" if equipment else "книги клиента"
     for r_idx, row in enumerate(
-        ws.iter_rows(min_row=1, max_row=MAX_ROWS + 1),
+        ws.iter_rows(min_row=1, max_row=MAX_ROWS + 1, max_col=max_cols + 1),
         start=1,
     ):
         if r_idx > MAX_ROWS:
             raise ImportError400(f"Лист «{ws.title}»: больше {MAX_ROWS} строк")
         values = [c.value for c in row]
-        if _has_cells_beyond(values, BOOK_MAX_COLS):
+        if _has_cells_beyond(values, max_cols):
             rows.append(PreviewRow(
                 ws.title, 1, "", "", "", "SKIP",
                 BOOK_REASONS["TOO_MANY_COLS"], None,
             ))
             return
-        values = values[:BOOK_MAX_COLS]
+        values = values[:max_cols]
 
         def cell(i):
             return _text(values[i]) if len(values) > i else ""
 
         if r_idx == 1:
-            ok = all(
-                cell(col) == title
-                for col, title in BOOK_HEADERS[kind].items()
+            ok = (
+                _equipment_header_ok(cell, kind)
+                if equipment
+                else all(
+                    cell(col) == title
+                    for col, title in BOOK_HEADERS[kind].items()
+                )
             )
             if not ok:
                 rows.append(PreviewRow(
                     ws.title, 1, "", "", "", "SKIP",
-                    "Неверная шапка листа книги клиента", None,
+                    f"Неверная шапка листа {profile_name}", None,
                 ))
                 return
             continue
@@ -340,7 +373,7 @@ def _book_simple_sheet(ws, kind, rows, seen) -> None:
         ))
 
 
-def _book_bpk_sheet(ws, rows, seen) -> None:
+def _book_bpk_sheet(ws, rows, seen, equipment=False) -> None:
     """«БПК Репозиция»: блоки с шапкой B=Тип размер, C=КТК, D=вес тары.
 
     Повторная шапка возобновляет блок, одна пустая строка его не обрывает,
@@ -349,20 +382,22 @@ def _book_bpk_sheet(ws, rows, seen) -> None:
     in_block = False
     found_header = False
     empties = 0
+    max_cols = EQUIPMENT_MAX_COLS if equipment else BOOK_MAX_COLS
+    profile_name = "книги оборудования" if equipment else "книги клиента"
     for r_idx, row in enumerate(
-        ws.iter_rows(min_row=1, max_row=MAX_ROWS + 1),
+        ws.iter_rows(min_row=1, max_row=MAX_ROWS + 1, max_col=max_cols + 1),
         start=1,
     ):
         if r_idx > MAX_ROWS:
             raise ImportError400(f"Лист «{ws.title}»: больше {MAX_ROWS} строк")
         values = [c.value for c in row]
-        if _has_cells_beyond(values, BOOK_MAX_COLS):
+        if _has_cells_beyond(values, max_cols):
             rows.append(PreviewRow(
                 ws.title, 1, "", "", "", "SKIP",
                 BOOK_REASONS["TOO_MANY_COLS"], None,
             ))
             return
-        values = values[:BOOK_MAX_COLS]
+        values = values[:max_cols]
 
         def cell(i):
             return _text(values[i]) if len(values) > i else ""
@@ -393,16 +428,11 @@ def _book_bpk_sheet(ws, rows, seen) -> None:
     if not found_header:
         rows.append(PreviewRow(
             ws.title, 1, "", "", "", "SKIP",
-            "Неверная шапка листа книги клиента", None,
+            f"Неверная шапка листа {profile_name}", None,
         ))
 
 
-def parse_book(data: bytes) -> list[PreviewRow]:
-    """Потоковый разбор профиля «Книга клиента»: только кандидаты в реестр.
-
-    События, назначения и начисления не создаются. Тексты заметок,
-    комментариев и служебных подписей не попадают в результат.
-    """
+def _parse_book(data: bytes, sheet_map, equipment=False) -> list[PreviewRow]:
     check_archive(data)
     try:
         wb = load_workbook(
@@ -413,25 +443,80 @@ def parse_book(data: bytes) -> list[PreviewRow]:
     rows: list[PreviewRow] = []
     seen: dict[str, str] = {}
     sheets_found = 0
+    profile_name = "книги оборудования" if equipment else "книги клиента"
     try:
         for ws in wb.worksheets:
-            kind = BOOK_SHEETS.get(ws.title)
+            kind = sheet_map.get(ws.title)
             if kind is None:
+                reason = (
+                    f"Лист вне профиля {profile_name}, пропущен целиком"
+                    if equipment
+                    else BOOK_REASONS["SKIP"]
+                )
                 rows.append(PreviewRow(
-                    ws.title, 1, "", "", "", "SKIP", BOOK_REASONS["SKIP"], None
+                    ws.title, 1, "", "", "", "SKIP", reason, None
                 ))
                 continue
             sheets_found += 1
             if kind == "bpk":
-                _book_bpk_sheet(ws, rows, seen)
+                _book_bpk_sheet(ws, rows, seen, equipment=equipment)
             else:
-                _book_simple_sheet(ws, kind, rows, seen)
+                _book_simple_sheet(ws, kind, rows, seen, equipment=equipment)
     finally:
         wb.close()
     if sheets_found == 0:
-        raise ImportError400("Нет листов профиля книги клиента")
+        raise ImportError400(f"Нет листов профиля {profile_name}")
     _mark_type_conflicts(rows)
     return rows
+
+
+def parse_book(data: bytes) -> list[PreviewRow]:
+    """Строгий профиль книги клиента: только кандидаты в реестр."""
+    return _parse_book(data, BOOK_SHEETS)
+
+
+def parse_equipment(data: bytes) -> list[PreviewRow]:
+    """Рабочая книга оборудования с реальными вариантами заголовков.
+
+    Извлекаются только номер, тип и код проверки цены. События, назначения
+    и начисления не создаются; заметки и комментарии не сохраняются.
+    """
+    return _parse_book(data, EQUIPMENT_SHEETS, equipment=True)
+
+
+def detect_profile(data: bytes) -> str:
+    """Определить простой реестр по шапке, рабочую книгу — по именам листов."""
+    check_archive(data)
+    try:
+        wb = load_workbook(
+            io.BytesIO(data), read_only=True, data_only=False, keep_links=False
+        )
+    except Exception as exc:
+        raise ImportError400(f"Не удалось прочитать XLSX: {type(exc).__name__}")
+    try:
+        for ws in wb.worksheets:
+            row = next(ws.iter_rows(min_row=1, max_row=1, max_col=2))
+            header = tuple(_cell_text(c.value) for c in row)
+            if header == ("Номер", "Тип"):
+                return PROFILE_REGISTRY
+        if any(title in EQUIPMENT_SHEETS for title in wb.sheetnames):
+            return PROFILE_EQUIPMENT
+    finally:
+        wb.close()
+    raise ImportError400(
+        "Неверная шапка или неизвестный формат: нужен реестр A1 «Номер», "
+        "B1 «Тип» или книга оборудования с известными листами"
+    )
+
+
+def parse_auto(data: bytes) -> tuple[str, list[PreviewRow]]:
+    profile = detect_profile(data)
+    rows = (
+        parse_registry(data)
+        if profile == PROFILE_REGISTRY
+        else parse_equipment(data)
+    )
+    return profile, rows
 
 
 def save_import(conn, data: bytes, rows: list[PreviewRow], actor_id: int,
@@ -468,9 +553,9 @@ def confirm_import(conn, import_id: int, actor_id: int) -> int:
     ).fetchone()
     if imp is None:
         raise ImportError400("Пакет не найден")
-    if imp["profile"] != PROFILE_REGISTRY:
+    if imp["profile"] not in (PROFILE_REGISTRY, PROFILE_EQUIPMENT):
         raise ImportError400(
-            "Книга клиента не подтверждается: только кандидаты в реестр"
+            "Этот профиль не подтверждается: только кандидаты в реестр"
         )
     if imp["actor_id"] != actor_id:
         raise PermissionError("Пакет принадлежит другому пользователю")

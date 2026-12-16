@@ -31,11 +31,12 @@
         <input type="hidden" name="csrf" value="{{ csrf }}">
         <label>Профиль
           <select name="profile">
-            <option value="registry">Реестр</option>
-            <option value="book">Книга клиента</option>
+            <option value="auto" selected>Определить автоматически</option>
+            <option value="registry">Простой реестр (Номер, Тип)</option>
+            <option value="equipment">Книга оборудования</option>
           </select>
         </label>
-        <label>Файл реестра (XLSX, до 5 МБ)
+        <label>Файл Excel (XLSX, до 5 МБ)
           <input type="file" name="file" accept=".xlsx" required>
         </label>
         <button type="submit">Предпросмотр</button>
