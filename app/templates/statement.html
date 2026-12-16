@@ -1,0 +1,68 @@
+{% extends "_base.html" %}
+{% set active_page = "documents" %}
+{% block title %}Акт сверки — Где мой контейнер?{% endblock %}
+{% block page_title %}Акт сверки по арендатору{% endblock %}
+{% block page_subtitle %}Все начисления арендатора за выбранный период.{% endblock %}
+{% block content %}
+{% for error in errors %}<p class="error" role="alert">{{ error }}</p>{% endfor %}
+<section class="card">
+  <h2>Параметры</h2>
+  <form action="/documents/statement" method="get" class="filters">
+    <label>Арендатор
+      <input type="text" name="tenant" value="{{ tenant }}" list="tenants" required>
+    </label>
+    <datalist id="tenants">
+      {% for name in tenants %}<option value="{{ name }}">{% endfor %}
+    </datalist>
+    <label>С
+      <input type="date" name="period_from" value="{{ period_from }}" required>
+    </label>
+    <label>По
+      <input type="date" name="period_to" value="{{ period_to }}" required>
+    </label>
+    <button type="submit">Показать</button>
+  </form>
+</section>
+{% if tenant %}
+<section class="card">
+  <h2>Начисления арендатора «{{ tenant }}», {{ period_start_msk }} — {{ period_end_msk }}</h2>
+  <p class="export-links">Скачать:
+    <a href="{{ export_urls.csv }}">CSV</a>
+    <a href="{{ export_urls.xlsx }}">XLSX</a>
+  </p>
+  {% if rows %}
+  <div class="table-wrap">
+    <table class="mobile-cards">
+      <thead>
+        <tr>
+          <th>Контейнер</th><th>Выдан</th><th>Возвращён</th>
+          <th>Дней всего</th><th>Льготных</th><th>Платных</th>
+          <th>Ставка, руб.</th><th>Сумма, руб.</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in rows %}
+        <tr>
+          <td data-label="Контейнер"><a class="mono number-link" href="/containers/{{ row.container }}">{{ row.container }}</a></td>
+          <td data-label="Выдан">{{ row.issued_msk }}</td>
+          <td data-label="Возвращён">{{ row.returned_msk }}</td>
+          <td data-label="Дней всего">{{ row.total_days }}</td>
+          <td data-label="Льготных">{{ row.free_used }}</td>
+          <td data-label="Платных">{{ row.paid_days }}</td>
+          <td data-label="Ставка, руб." class="rub">{{ row.rate_rub }}</td>
+          <td data-label="Сумма, руб." class="rub">{{ row.amount_rub }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+      <tfoot>
+        <tr>
+          <td colspan="7"><strong>Итого</strong></td>
+          <td class="rub"><strong>{{ total_rub }}</strong></td>
+        </tr>
+      </tfoot>
+    </table>
+  </div>
+  {% else %}<p class="empty">За выбранный период начислений нет.</p>{% endif %}
+</section>
+{% endif %}
+{% endblock %}

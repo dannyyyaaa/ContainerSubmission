@@ -1034,6 +1034,92 @@ def create_app(config: dict | None = None) -> FastAPI:
             },
         )
 
+    @app.get("/documents/statement", response_class=HTMLResponse)
+    def documents_statement(
+        request: Request,
+        tenant: str = "",
+        period_from: str | None = None,
+        period_to: str | None = None,
+        format: str | None = None,
+    ):
+        user = current_user(request)
+        if user is None:
+            return login_redirect()
+        if require_role(user, "manager", "accountant"):
+            return HTMLResponse(
+                "Акт сверки доступен менеджеру и бухгалтеру", status_code=403
+            )
+        today = events.parse_utc(events.utc_now()).astimezone(MSK).date()
+        period, period_error = summary.resolve_period(
+            period_from, period_to, today
+        )
+        tenant = tenant.strip()
+        from_utc = msk_date_to_utc(period.start.isoformat())
+        to_utc = msk_date_to_utc((period.end + timedelta(days=1)).isoformat())
+        conn = db.connect(cfg["db_path"])
+        try:
+            tenants = documents.tenant_names(conn)
+            rows = (
+                documents.tenant_statement(conn, tenant, from_utc, to_utc)
+                if tenant
+                else []
+            )
+        finally:
+            conn.close()
+        total_kop = sum(row["amount_kop"] for row in rows)
+        total_rub = billing.format_rub(total_kop)
+        base_query = urlencode({
+            "tenant": tenant,
+            "period_from": period.start.isoformat(),
+            "period_to": period.end.isoformat(),
+        })
+        if format:
+            if format not in ("csv", "xlsx"):
+                return HTMLResponse("Формат экспорта: csv или xlsx", status_code=400)
+            if not tenant:
+                return HTMLResponse("Укажите арендатора", status_code=400)
+            export_rows = [
+                {**row, "issued_msk": to_msk(row["issued_at"]),
+                 "returned_msk": to_msk(row["returned_at"])}
+                for row in rows
+            ]
+            content, media_type = exports.statement_export(
+                tenant, export_rows, total_rub, format
+            )
+            return Response(
+                content, media_type=media_type,
+                headers={
+                    "Content-Disposition":
+                        f'attachment; filename="statement.{format}"'
+                },
+            )
+        return templates.TemplateResponse(
+            request,
+            "statement.html",
+            {
+                "user": user,
+                "csrf": user["csrf"],
+                "msg": messages,
+                "tenant": tenant,
+                "tenants": tenants,
+                "rows": [
+                    {**row, "issued_msk": to_msk(row["issued_at"]),
+                     "returned_msk": to_msk(row["returned_at"])}
+                    for row in rows
+                ],
+                "total_rub": total_rub,
+                "period_from": period.start.isoformat(),
+                "period_to": period.end.isoformat(),
+                "period_start_msk": period.start.strftime("%d.%m.%Y"),
+                "period_end_msk": period.end.strftime("%d.%m.%Y"),
+                "errors": [period_error] if period_error else [],
+                "export_urls": {
+                    fmt: f"/documents/statement?{base_query}&format={fmt}"
+                    for fmt in ("csv", "xlsx")
+                },
+            },
+        )
+
     @app.get("/documents/{doc_key}", response_class=HTMLResponse)
     def document_view(request: Request, doc_key: str):
         user = current_user(request)

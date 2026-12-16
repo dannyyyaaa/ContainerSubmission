@@ -53,6 +53,30 @@ def registry_export(items: list[dict], fmt: str) -> tuple[bytes, str]:
     raise ValueError("неизвестный формат экспорта")
 
 
+def statement_export(
+    tenant: str, rows: list[dict], total_rub: str, fmt: str
+) -> tuple[bytes, str]:
+    headers = [
+        "Контейнер", "Выдан", "Возвращён", "Дней всего",
+        "Льготных дней", "Платных дней", "Ставка, руб.", "Сумма, руб.",
+    ]
+    body = [
+        [
+            row["container"], row["issued_msk"], row["returned_msk"],
+            row["total_days"], row["free_used"], row["paid_days"],
+            row["rate_rub"], row["amount_rub"],
+        ]
+        for row in rows
+    ]
+    body.append(["Итого", "", "", "", "", "", "", total_rub])
+    title = f"Акт сверки — {tenant}"
+    if fmt == "csv":
+        return csv_bytes(headers, body), "text/csv; charset=utf-8"
+    if fmt == "xlsx":
+        return xlsx_bytes([(title[:31], headers, body)]), XLSX_MEDIA
+    raise ValueError("неизвестный формат экспорта")
+
+
 def summary_export(
     groups: dict[str, list[str]],
     group_names: dict[str, str],

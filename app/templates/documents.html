@@ -8,7 +8,10 @@
 {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
 <p class="diadoc-stub">Заглушка Контур.Диадок: демонстрационный обмен, не реальный сервис</p>
 {% if selected_container %}<p class="ok">Показаны документы контейнера <span class="mono">{{ selected_container }}</span>. <a href="/documents">Показать все</a></p>{% endif %}
-<p><a class="btn-secondary button" href="/integrations">Реестр интеграций</a></p>
+<p>
+  <a class="btn-secondary button" href="/documents/statement">Акт сверки по арендатору</a>
+  <a class="btn-secondary button" href="/integrations">Реестр интеграций</a>
+</p>
 <section class="card">
   <h2>Тип документа</h2>
   <div class="chips" aria-label="Фильтр по типу">

@@ -121,3 +121,50 @@ def list_documents(
 
 def get_document(conn: sqlite3.Connection, doc_key: str) -> dict | None:
     return next((item for item in list_documents(conn) if item["doc_key"] == doc_key), None)
+
+
+def tenant_statement(
+    conn: sqlite3.Connection,
+    tenant: str,
+    from_utc: str,
+    to_utc_exclusive: str,
+) -> list[dict]:
+    """Акт сверки: все начисления арендатора с возвратом в [from_utc, to_utc_exclusive)."""
+    rows = conn.execute(
+        "SELECT c.id, c.total_days, c.free_used, c.paid_days,"
+        " c.rate_kop, c.amount_kop, ct.number AS container,"
+        " issue.occurred_at AS issued_at, returned.occurred_at AS returned_at"
+        " FROM charges c"
+        " JOIN events issue ON issue.id = c.issue_event_id"
+        " JOIN events returned ON returned.id = c.return_event_id"
+        " JOIN containers ct ON ct.id = issue.container_id"
+        " WHERE json_extract(issue.payload_json, '$.tenant') = ?"
+        " AND returned.occurred_at >= ? AND returned.occurred_at < ?"
+        " ORDER BY returned.occurred_at, c.id",
+        (tenant, from_utc, to_utc_exclusive),
+    ).fetchall()
+    return [
+        {
+            "charge_id": row["id"],
+            "container": row["container"],
+            "issued_at": row["issued_at"],
+            "returned_at": row["returned_at"],
+            "total_days": row["total_days"],
+            "free_used": row["free_used"],
+            "paid_days": row["paid_days"],
+            "rate_kop": row["rate_kop"],
+            "rate_rub": billing.format_rub(row["rate_kop"]),
+            "amount_kop": row["amount_kop"],
+            "amount_rub": billing.format_rub(row["amount_kop"]),
+        }
+        for row in rows
+    ]
+
+
+def tenant_names(conn: sqlite3.Connection) -> list[str]:
+    """Список арендаторов из событий выдачи для подсказки в форме."""
+    rows = conn.execute(
+        "SELECT DISTINCT json_extract(payload_json, '$.tenant') AS tenant"
+        " FROM events WHERE kind = 'ISSUED' ORDER BY tenant"
+    ).fetchall()
+    return [row["tenant"] for row in rows if row["tenant"]]
