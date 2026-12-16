@@ -1,77 +1,55 @@
-<!DOCTYPE html>
-<html lang="ru">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Осмотр {{ container["number"] }} — Где мой контейнер?</title>
-  <link rel="stylesheet" href="/static/style.css">
-</head>
-<body>
-  <header class="appbar">
-    <div class="brand">
-      <span class="brand-mark" aria-hidden="true"></span>
-      <h1>Осмотр контейнера <span class="mono">{{ container["number"] }}</span></h1>
-    </div>
-    <nav>
-      <a href="/">Доска</a>
-      <a href="/containers/{{ container["number"] }}" class="active" aria-current="page">Карточка</a>
-    </nav>
-    <form action="/logout" method="post" class="appbar-user">
-      <input type="hidden" name="csrf" value="{{ csrf }}">
-      <span class="user-chip">{{ user["login"] }} · {{ msg.ROLE_RU[user["role"]] }}</span>
-      <button type="submit" class="btn-secondary">Выйти</button>
-    </form>
-  </header>
-  <main>
-    {% if error %}
-    <p class="error">Ошибка: {{ error }}</p>
-    {% endif %}
-    {% if user["role"] == "terminal" %}
-    <section class="card">
-      <h2>Новый осмотр</h2>
-      <p class="hint">{{ msg.HINTS["time_msk"] }}</p>
-      <form action="/containers/{{ container["number"] }}/inspection" method="post"
-            enctype="multipart/form-data" class="event-form">
-        <input type="hidden" name="csrf" value="{{ csrf }}">
-        <input type="hidden" name="request_key" value="{{ request_key }}">
-        <label>Время осмотра (Москва)
-          <input type="datetime-local" name="occurred_at" required>
-        </label>
-        <label>Описание дефекта (обязательно при повреждении)
-          <input type="text" name="description" placeholder="вмятина двери">
-        </label>
-        <label>Есть повреждение
-          <input type="checkbox" name="damaged" value="on">
-        </label>
-        <label>Фото дефекта (JPEG или PNG, до 5 МБ)
-          <input type="file" name="photo" accept="image/*" capture="environment">
-        </label>
-        <details class="reason">
-          <summary>Добавить причину</summary>
-          <label>Причина (необязательно) <input type="text" name="reason"></label>
-        </details>
-        <button type="submit" class="span-2">Записать осмотр (INSPECTED)</button>
-      </form>
-    </section>
-    {% endif %}
-    <section class="card">
-      <h2>Проведённые осмотры</h2>
-      {% if inspections %}
-      <ul>
-        {% for item in inspections %}
-        <li>
-          {{ item["at"] }} — {{ item["description"] if item["description"] else "Без повреждений" }}
-          {% if item["damaged"] %}(повреждён){% endif %}
-          {% if item["photo_key"] %}
-          <a href="/containers/{{ container["number"] }}/photos/{{ item["id"] }}">фото</a>
-          {% endif %}
-        </li>
-        {% endfor %}
-      </ul>
-      {% else %}
-      <p class="empty">Осмотров пока нет.</p>
+{% extends "_base.html" %}
+{% set active_page = "inspection" %}
+{% block title %}Осмотр {{ container["number"] }} — Где мой контейнер?{% endblock %}
+{% block page_title %}Осмотр контейнера{% endblock %}
+{% block page_subtitle %}<span class="mono">{{ container["number"] }}</span> — фиксация состояния и фото дефектов.{% endblock %}
+{% block content %}
+{% if error %}
+<p class="error" role="alert">Ошибка: {{ error }}</p>
+{% endif %}
+{% if user["role"] == "terminal" %}
+<section class="card">
+  <h2>Новый осмотр</h2>
+  <p class="hint">{{ msg.HINTS["time_msk"] }}</p>
+  <form action="/containers/{{ container["number"] }}/inspection" method="post" enctype="multipart/form-data" class="event-form">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="hidden" name="request_key" value="{{ request_key }}">
+    <label>Время осмотра (Москва)
+      <input type="datetime-local" name="occurred_at" required>
+    </label>
+    <label>Описание дефекта (обязательно при повреждении)
+      <input type="text" name="description" placeholder="вмятина двери">
+    </label>
+    <label>Есть повреждение
+      <input type="checkbox" name="damaged" value="on">
+    </label>
+    <label>Фото дефекта (JPEG или PNG, до 5 МБ)
+      <input type="file" name="photo" accept="image/*" capture="environment">
+    </label>
+    <details class="reason">
+      <summary>Добавить причину</summary>
+      <label>Причина (необязательно) <input type="text" name="reason"></label>
+    </details>
+    <button type="submit" class="span-2">Записать осмотр (INSPECTED)</button>
+  </form>
+</section>
+{% endif %}
+<section class="card">
+  <h2>Проведённые осмотры</h2>
+  {% if inspections %}
+  <ul class="inspection-list">
+    {% for item in inspections %}
+    <li>
+      {{ item["at"] }} — {{ item["description"] if item["description"] else "Без повреждений" }}
+      {% if item["damaged"] %}(повреждён){% endif %}
+      {% if item["photo_key"] %}
+      <a href="/containers/{{ container["number"] }}/photos/{{ item["id"] }}">фото</a>
       {% endif %}
-    </section>
-  </main>
-</body>
-</html>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="empty">Осмотров пока нет.</p>
+  {% endif %}
+</section>
+{% endblock %}

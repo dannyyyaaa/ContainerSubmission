@@ -1,0 +1,40 @@
+<div class="finance-grid">
+  <div class="finance-metric">
+    <span class="finance-metric-title">Затраты на ремонт</span>
+    <strong class="finance-value" data-finance="repair">{{ repair_total_rub }} руб.</strong>
+    <span>Завершённых ремонтов: {{ repair_count }}</span>
+    <span>Средний ремонт: <strong class="numeric">{{ average_repair_rub }} руб.</strong></span>
+    <span class="finance-change">
+      {% if repair_change.available %}<span class="change-arrow" aria-hidden="true">{{ repair_change.arrow }}</span> {{ repair_change.percent }}{% else %}нет данных{% endif %}
+      <small>к предыдущему периоду</small>
+    </span>
+  </div>
+  <div class="finance-metric">
+    <span class="finance-metric-title">Начислено за аренду</span>
+    <strong class="finance-value" data-finance="rental">{{ rental_total_rub }} руб.</strong>
+    <span>Возвратов: {{ return_count }}</span>
+    <span>Платные дни: {{ paid_days }}</span>
+    <span class="finance-change">
+      {% if rental_change.available %}<span class="change-arrow" aria-hidden="true">{{ rental_change.arrow }}</span> {{ rental_change.percent }}{% else %}нет данных{% endif %}
+      <small>к предыдущему периоду</small>
+    </span>
+  </div>
+  <div class="finance-metric">
+    <span class="finance-metric-title">Открытые ремонты</span>
+    <strong class="finance-value">{{ open_repair_count }}</strong>
+    <span class="finance-note">затраты появятся после завершения</span>
+  </div>
+  {% if user["role"] == "accountant" %}
+  <div class="finance-metric">
+    <span class="finance-metric-title">Счета</span>
+    <strong class="finance-value">{{ invoice_count }}</strong>
+    <span>Выставлено: {{ invoice_count }}</span>
+    <span>С ошибкой отправки: {{ invoice_error_count }}</span>
+  </div>
+  {% else %}
+  <div class="finance-metric">
+    <span class="finance-metric-title">Открытые аренды</span>
+    <strong class="finance-value">{{ open_rental_count }}</strong>
+  </div>
+  {% endif %}
+</div>

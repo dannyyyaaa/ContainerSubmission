@@ -1,0 +1,16 @@
+<div class="chips period-chips" aria-label="Быстрый выбор периода">
+  {% for item in quick_periods %}
+  <a class="chip-filter{% if selected_period == item['key'] %} active{% endif %}" href="{{ item['url'] }}">{{ item["label"] }}</a>
+  {% endfor %}
+</div>
+<form action="{{ period_action }}" method="get" class="filter-form period-form">
+  {% if as_of %}<input type="hidden" name="as_of" value="{{ as_of }}">{% endif %}
+  <label for="period_from">С
+    <input type="date" id="period_from" name="period_from" value="{{ period_from }}" required>
+  </label>
+  <label for="period_to">По включительно
+    <input type="date" id="period_to" name="period_to" value="{{ period_to }}" required>
+  </label>
+  <button type="submit">Показать</button>
+</form>
+<p class="period-label">Период по Москве: {{ period_start_msk }}–{{ period_end_msk }}, обе даты включительно.</p>

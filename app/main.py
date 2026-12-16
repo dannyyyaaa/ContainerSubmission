@@ -4,7 +4,7 @@ import sqlite3
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 
 from fastapi import FastAPI, File, Form, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
@@ -12,8 +12,8 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 from . import (
-    auth, billing, db, events, exchange, fresh, imports, iso, messages, photos,
-    repairs, summary,
+    auth, billing, db, events, exchange, finance, fresh, imports, iso, messages,
+    photos, repairs, summary,
 )
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -28,6 +28,14 @@ STATUS_RU = {
     "repair": "в ремонте",
 }
 LOAD_RU = {"empty": "порожний", "laden": "гружёный"}
+WEEKDAYS_RU = (
+    "понедельник", "вторник", "среда", "четверг",
+    "пятница", "суббота", "воскресенье",
+)
+MONTHS_RU = (
+    "января", "февраля", "марта", "апреля", "мая", "июня",
+    "июля", "августа", "сентября", "октября", "ноября", "декабря",
+)
 
 
 def msk_to_utc(value: str) -> str:
@@ -43,6 +51,32 @@ def msk_date_to_utc(value: str) -> str:
 def to_msk(value: str) -> str:
     dt = events.parse_utc(value)
     return dt.astimezone(MSK).strftime("%d.%m.%Y %H:%M")
+
+
+def moscow_header_date(value: str | None = None) -> dict[str, str]:
+    """Текущая календарная дата Москвы для общей шапки без JavaScript."""
+    day = events.parse_utc(value or events.utc_now()).astimezone(MSK)
+    return {
+        "iso": day.date().isoformat(),
+        "label": (
+            f"{WEEKDAYS_RU[day.weekday()]}, {day.day} {MONTHS_RU[day.month - 1]}"
+        ),
+    }
+
+
+def resolve_as_of(value: str | None) -> tuple[str, str, str | None]:
+    if value:
+        try:
+            return msk_to_utc(value), value, None
+        except ValueError:
+            pass
+    error = (
+        "Не удалось распознать момент среза. Используйте формат "
+        "ГГГГ-ММ-ДДTЧЧ:ММ. Показано текущее время."
+        if value
+        else None
+    )
+    return events.utc_now(), "", error
 
 
 def parse_rate_kop(value: str) -> int:
@@ -90,6 +124,7 @@ def create_app(config: dict | None = None) -> FastAPI:
     app = FastAPI(title="Где мой контейнер?")
     app.state.config = cfg
     templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
+    templates.env.globals["moscow_header_date"] = moscow_header_date
 
     app.mount("/static", StaticFiles(directory=str(BASE_DIR / "static")), name="static")
 
@@ -163,7 +198,7 @@ def create_app(config: dict | None = None) -> FastAPI:
         response.delete_cookie(auth.SESSION_COOKIE)
         return response
 
-    def batch_states(conn, rows):
+    def batch_states(conn, rows, as_of):
         """Одна выборка событий на весь список, без запроса на каждый номер."""
         ids = [r["id"] for r in rows]
         states = {r["id"]: events.State() for r in rows}
@@ -181,8 +216,27 @@ def create_app(config: dict | None = None) -> FastAPI:
                 events.Event.from_row(row)
             )
         for cid, evs in by_container.items():
-            states[cid] = events.reduce(evs)
+            states[cid] = events.reduce(evs, as_of)
         return states
+
+    def page_query(as_of_value="", period=None):
+        params = {}
+        if as_of_value:
+            params["as_of"] = as_of_value
+        if period is not None:
+            params["period_from"] = period.start.isoformat()
+            params["period_to"] = period.end.isoformat()
+        return urlencode(params)
+
+    def finance_context(conn, period, as_of, show_finance):
+        if not show_finance:
+            return {
+                "repair_total_rub": None,
+                "rental_total_rub": None,
+                "repair_count": None,
+                "return_count": None,
+            }
+        return finance.build_report(conn, period, as_of)
 
     @app.get("/", response_class=HTMLResponse)
     def index(
@@ -193,11 +247,20 @@ def create_app(config: dict | None = None) -> FastAPI:
         load: str = "",
         trip: str = "",
         page: int = 1,
+        as_of: str | None = None,
+        period_from: str | None = None,
+        period_to: str | None = None,
     ):
         user = current_user(request)
         if user is None:
             return login_redirect()
         page = max(page, 1)
+        as_of_utc, as_of_param, slice_error = resolve_as_of(as_of)
+        today = events.parse_utc(events.utc_now()).astimezone(MSK).date()
+        period, period_error = summary.resolve_period(
+            period_from, period_to, today
+        )
+        show_finance = user["role"] in ("manager", "accountant")
         norm = iso.normalize(q) if q else ""
         conn = db.connect(cfg["db_path"])
         try:
@@ -208,14 +271,23 @@ def create_app(config: dict | None = None) -> FastAPI:
                 f"SELECT id, number, type FROM containers {where} ORDER BY number",
                 params,
             ).fetchall()
-            states = batch_states(conn, rows)
+            states = batch_states(conn, rows, as_of_utc)
             if norm:
                 park_rows = conn.execute(
                     "SELECT id, number, type FROM containers"
                 ).fetchall()
-                park_states = batch_states(conn, park_rows)
+                park_states = batch_states(conn, park_rows, as_of_utc)
             else:
                 park_rows, park_states = rows, states
+            finance = finance_context(conn, period, as_of_utc, show_finance)
+            fleet_chart = summary.fleet_status_chart(park_rows, park_states)
+            terminals = summary.terminal_bars(park_rows, park_states)
+            attention = summary.attention_items(
+                conn, park_rows, park_states, as_of_utc,
+                include_invoice_errors=user["role"] == "accountant",
+            )
+            daily_events = summary.events_14_days(conn, as_of_utc)
+            latest_events = summary.recent_events(conn, as_of_utc)
         finally:
             conn.close()
         stats = {"total": len(park_rows)}
@@ -238,9 +310,34 @@ def create_app(config: dict | None = None) -> FastAPI:
             if trip == "no" and st.trip is not None:
                 continue
             items.append({"number": r["number"], "type": r["type"], "state": st})
+        visible_numbers = {item["number"] for item in items}
+        latest_events = [
+            event for event in latest_events
+            if event["number"] in visible_numbers
+        ]
         total = len(items)
         start = imports.PAGE_SIZE * (page - 1)
         page_items = items[start : start + imports.PAGE_SIZE]
+        period_for_links = (
+            period if (period_from or period_to) and not period_error else None
+        )
+        current_query = page_query(as_of_param, period_for_links)
+        query_suffix = f"&{current_query}" if current_query else ""
+        root_url = f"/?{current_query}" if current_query else "/"
+        finance_url = "/finance?" + page_query(as_of_param, period)
+        status_urls = {
+            key: f"/?status={key}{query_suffix}" for key in STATUS_RU
+        }
+        quick = [
+            {
+                **item,
+                "url": "/?" + page_query(as_of_param, item["period"]),
+            }
+            for item in summary.quick_periods(today)
+        ]
+        as_of_query = (
+            "?" + urlencode({"as_of": as_of_param}) if as_of_param else ""
+        )
         return templates.TemplateResponse(
             request,
             "index.html",
@@ -249,6 +346,12 @@ def create_app(config: dict | None = None) -> FastAPI:
                 "user": user,
                 "csrf": user["csrf"],
                 "stats": stats,
+                "fleet_chart": fleet_chart,
+                "terminals": terminals,
+                "attention": attention,
+                "attention_count": len(attention),
+                "daily_events": daily_events,
+                "latest_events": latest_events,
                 "q": q or "",
                 "location": location,
                 "status": status,
@@ -262,43 +365,57 @@ def create_app(config: dict | None = None) -> FastAPI:
                 "page": page,
                 "total": total,
                 "has_next": imports.PAGE_SIZE * page < total,
+                "as_of": as_of_param,
+                "as_of_query": as_of_query,
+                "at_msk": to_msk(as_of_utc),
+                "errors": [e for e in (slice_error, period_error) if e],
+                "period": period,
+                "period_from": period.start.isoformat(),
+                "period_to": period.end.isoformat(),
+                "period_start_msk": period.start.strftime("%d.%m.%Y"),
+                "period_end_msk": period.end.strftime("%d.%m.%Y"),
+                "quick_periods": quick,
+                "period_action": "/",
+                "selected_period": next(
+                    (
+                        item["key"]
+                        for item in quick
+                        if not period_error and item["period"] == period
+                    ),
+                    None,
+                ),
+                "query_suffix": query_suffix,
+                "root_url": root_url,
+                "finance_url": finance_url,
+                "status_urls": status_urls,
+                "show_finance": show_finance,
+                **finance,
             },
         )
 
     @app.get("/summary", response_class=HTMLResponse)
     def summary_page(
         request: Request,
+        as_of: str | None = None,
+        period_from: str | None = None,
+        period_to: str | None = None,
         at: str | None = None,
-        start: str | None = None,
-        end: str | None = None,
     ):
         user = current_user(request)
         if user is None:
             return login_redirect()
-        try:
-            as_of = msk_to_utc(at) if at else events.utc_now()
-            at_msk = events.parse_utc(as_of).astimezone(MSK)
-            if not start:
-                start = at_msk.strftime("%Y-%m-01")
-            if not end:
-                month = at_msk.replace(day=1) + timedelta(days=32)
-                end = month.strftime("%Y-%m-01")
-            start_utc = msk_date_to_utc(start)
-            end_utc = msk_date_to_utc(end)
-        except ValueError:
-            return HTMLResponse("Неверные параметры периода", status_code=400)
-        if end_utc <= start_utc:
-            return HTMLResponse(
-                "Конец периода должен быть позже начала", status_code=400
-            )
+        as_of_utc, as_of_param, slice_error = resolve_as_of(
+            as_of if as_of is not None else at
+        )
+        today = events.parse_utc(events.utc_now()).astimezone(MSK).date()
+        period, period_error = summary.resolve_period(
+            period_from, period_to, today
+        )
         show_finance = user["role"] in ("manager", "accountant")
         conn = db.connect(cfg["db_path"])
         try:
-            groups = summary.fleet_groups(conn, as_of)
-            if show_finance:
-                cost_rows, costs_total = summary.repair_costs(
-                    conn, start_utc, end_utc, as_of
-                )
+            groups = summary.fleet_groups(conn, as_of_utc)
+            finance = finance_context(conn, period, as_of_utc, show_finance)
         finally:
             conn.close()
         costs = (
@@ -309,10 +426,26 @@ def create_app(config: dict | None = None) -> FastAPI:
                     "at_msk": to_msk(r["occurred_at"]),
                     "cost_rub": billing.format_rub(r["cost_kop"]),
                 }
-                for r in cost_rows
+                for r in finance["cost_rows"]
             ]
             if show_finance
             else []
+        )
+        period_for_links = (
+            period if (period_from or period_to) and not period_error else None
+        )
+        current_query = page_query(as_of_param, period_for_links)
+        query_suffix = f"&{current_query}" if current_query else ""
+        finance_url = "/finance?" + page_query(as_of_param, period)
+        quick = [
+            {
+                **item,
+                "url": "/summary?" + page_query(as_of_param, item["period"]),
+            }
+            for item in summary.quick_periods(today)
+        ]
+        as_of_query = (
+            "?" + urlencode({"as_of": as_of_param}) if as_of_param else ""
         )
         return templates.TemplateResponse(
             request,
@@ -328,19 +461,96 @@ def create_app(config: dict | None = None) -> FastAPI:
                 "msg": messages,
                 "show_finance": show_finance,
                 "costs": costs,
-                "costs_total_rub": billing.format_rub(costs_total)
-                if show_finance
-                else None,
-                "at": at or "",
-                "at_msk": to_msk(as_of),
-                "start": start,
-                "end": end,
-                "start_msk": datetime.strptime(start, "%Y-%m-%d").strftime("%d.%m.%Y"),
-                "end_msk": datetime.strptime(end, "%Y-%m-%d").strftime("%d.%m.%Y"),
+                "costs_total_rub": finance["repair_total_rub"],
+                "as_of": as_of_param,
+                "as_of_query": as_of_query,
+                "at_msk": to_msk(as_of_utc),
+                "errors": [e for e in (slice_error, period_error) if e],
+                "period": period,
+                "period_from": period.start.isoformat(),
+                "period_to": period.end.isoformat(),
+                "period_start_msk": period.start.strftime("%d.%m.%Y"),
+                "period_end_msk": period.end.strftime("%d.%m.%Y"),
+                "quick_periods": quick,
+                "selected_period": next(
+                    (
+                        item["key"]
+                        for item in quick
+                        if not period_error and item["period"] == period
+                    ),
+                    None,
+                ),
+                "query_suffix": query_suffix,
+                "finance_url": finance_url,
+                **finance,
             },
         )
 
-    def render_card(request, user, number, error=None, ok=None, status_code=200):
+    @app.get("/finance", response_class=HTMLResponse)
+    def finance_page(
+        request: Request,
+        as_of: str | None = None,
+        period_from: str | None = None,
+        period_to: str | None = None,
+    ):
+        user = current_user(request)
+        if user is None:
+            return login_redirect()
+        if require_role(user, "manager", "accountant"):
+            return HTMLResponse(
+                "Доступно менеджеру и бухгалтеру", status_code=403
+            )
+        as_of_utc, as_of_param, slice_error = resolve_as_of(as_of)
+        today = events.parse_utc(events.utc_now()).astimezone(MSK).date()
+        period, period_error = summary.resolve_period(
+            period_from, period_to, today
+        )
+        conn = db.connect(cfg["db_path"])
+        try:
+            report = finance.build_report(conn, period, as_of_utc)
+        finally:
+            conn.close()
+        quick = [
+            {
+                **item,
+                "url": "/finance?" + page_query(as_of_param, item["period"]),
+            }
+            for item in summary.quick_periods(today)
+        ]
+        return templates.TemplateResponse(
+            request,
+            "finance.html",
+            {
+                "user": user,
+                "csrf": user["csrf"],
+                "msg": messages,
+                "as_of": as_of_param,
+                "errors": [e for e in (slice_error, period_error) if e],
+                "period_from": period.start.isoformat(),
+                "period_to": period.end.isoformat(),
+                "period_start_msk": period.start.strftime("%d.%m.%Y"),
+                "period_end_msk": period.end.strftime("%d.%m.%Y"),
+                "quick_periods": quick,
+                "selected_period": next(
+                    (
+                        item["key"]
+                        for item in quick
+                        if not period_error and item["period"] == period
+                    ),
+                    None,
+                ),
+                "period_action": "/finance",
+                "finance_url": "/finance?" + page_query(as_of_param, period),
+                "charts_large": True,
+                **report,
+            },
+        )
+
+    def render_card(
+        request, user, number, error=None, ok=None, status_code=200,
+        as_of_param=None,
+    ):
+        as_of_utc, as_of_param, slice_error = resolve_as_of(as_of_param)
         conn = db.connect(cfg["db_path"])
         try:
             container = conn.execute(
@@ -369,9 +579,11 @@ def create_app(config: dict | None = None) -> FastAPI:
         finally:
             conn.close()
         evts = [events.Event.from_row(r) for r in ev_rows]
-        state = events.reduce(evts)
+        state = events.reduce(evts, as_of_utc)
         show_finance = user["role"] in ("manager", "accountant")
-        returned = not state.rent_open and any(e.kind == "RETURNED" for e in evts)
+        returned = not state.rent_open and any(
+            e.kind == "RETURNED" and e.occurred_at <= as_of_utc for e in evts
+        )
         history = [
             {
                 "id": ev.id,
@@ -381,6 +593,7 @@ def create_app(config: dict | None = None) -> FastAPI:
                 "reason": ev.reason,
                 "before": state_line(before),
                 "after": state_line(after),
+                "after_slice": ev.occurred_at > as_of_utc,
             }
             for (ev, before, after), r in zip(
                 events.reduce_history(evts), ev_rows
@@ -447,19 +660,25 @@ def create_app(config: dict | None = None) -> FastAPI:
                     action: secrets.token_urlsafe(16)
                     for action in ("start", "finish")
                 },
+                "as_of": as_of_param,
+                "at_msk": to_msk(as_of_utc),
+                "errors": [slice_error] if slice_error else [],
             },
             status_code=status_code,
         )
 
     @app.get("/containers/{number}", response_class=HTMLResponse)
     def container_card(
-        request: Request, number: str, ok: str | None = None, error: str | None = None
+        request: Request, number: str, ok: str | None = None,
+        error: str | None = None, as_of: str | None = None,
     ):
         user = current_user(request)
         if user is None:
             return login_redirect()
         refusal = messages.refusal_from_error(error, number=iso.normalize(number)) if error else None
-        return render_card(request, user, number, error=refusal, ok=ok)
+        return render_card(
+            request, user, number, error=refusal, ok=ok, as_of_param=as_of
+        )
 
     async def charge_exchange(request: Request, charge_id: int, action: str):
         user = current_user(request)

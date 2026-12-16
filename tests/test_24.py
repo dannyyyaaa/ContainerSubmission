@@ -15,7 +15,7 @@ from tools.accounts import create_accounts
 
 ROOT = Path(__file__).resolve().parents[1]
 NUMBER = "CSQU3054383"
-FINANCE_HIDDEN = "Доступно менеджеру и бухгалтеру"
+FINANCE_HIDDEN = "Финансы доступны менеджеру и бухгалтеру"
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -140,9 +140,9 @@ def test_summary_hides_costs_for_dispatcher_and_terminal(tmp_path):
     run_chronology(clients, csrf, "t24-a")
     for role in ("dispatcher", "terminal"):
         html = clients[role].get(
-            "/summary", params={"at": "2026-12-06T00:00"}
+            "/summary", params={"as_of": "2026-12-06T00:00"}
         ).text
-        assert "3200,00" not in html
+        assert "3 200,00" not in html
         assert 'class="costs-total"' not in html
         assert 'class="cost-row"' not in html
         assert FINANCE_HIDDEN in html
@@ -154,7 +154,7 @@ def test_summary_hides_costs_for_dispatcher_and_terminal(tmp_path):
         # прямой запрос с Accept: application/json не раскрывает суммы
         response = clients[role].get(
             "/summary",
-            params={"at": "2026-12-06T00:00"},
+            params={"as_of": "2026-12-06T00:00"},
             headers={"Accept": "application/json"},
         )
         body = response.text
@@ -168,9 +168,9 @@ def test_summary_shows_costs_for_manager_and_accountant(tmp_path):
     run_chronology(clients, csrf, "t24-b")
     for role in ("manager", "accountant"):
         html = clients[role].get(
-            "/summary", params={"at": "2026-12-06T00:00"}
+            "/summary", params={"as_of": "2026-12-06T00:00"}
         ).text
-        assert "Итого за период: 3200,00 руб." in html
+        assert "Итого затраты на ремонт: 3 200,00 руб." in html
         assert 'class="cost-row"' in html
         assert FINANCE_HIDDEN not in html
 

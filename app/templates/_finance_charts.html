@@ -1,0 +1,69 @@
+<div class="finance-analytics{% if charts_large %} finance-analytics-large{% endif %}">
+  <section class="finance-chart finance-chart-wide" aria-labelledby="cash-chart-title">
+    <h3 id="cash-chart-title">{{ bar_chart.title }}</h3>
+    {% if repair_count or return_count %}
+    <div class="chart-scroll">
+      <svg class="bar-chart-svg" viewBox="0 0 {{ bar_chart.width }} {{ bar_chart.height }}" role="img" aria-label="{{ bar_chart.title }}">
+        <line class="chart-axis" x1="64" y1="{{ bar_chart.baseline }}" x2="{{ bar_chart.width - 20 }}" y2="{{ bar_chart.baseline }}"/>
+        <line class="chart-grid" x1="64" y1="28" x2="{{ bar_chart.width - 20 }}" y2="28"/>
+        <text class="chart-axis-label" x="4" y="32">{{ bar_chart.max_rub }}</text>
+        <text class="chart-axis-label" x="32" y="{{ bar_chart.baseline + 4 }}">0</text>
+        {% for point in bar_chart.points %}
+        <rect class="chart-cost" x="{{ point.cost_x }}" y="{{ point.cost_y }}" width="{{ point.bar_width }}" height="{{ point.cost_height }}">
+          <title>{{ point.label }}: затраты {{ point.cost_rub }} руб.</title>
+        </rect>
+        <rect class="chart-charge" x="{{ point.charge_x }}" y="{{ point.charge_y }}" width="{{ point.bar_width }}" height="{{ point.charge_height }}">
+          <title>{{ point.label }}: начисления {{ point.charge_rub }} руб.</title>
+        </rect>
+        {% if point.show_label %}<text class="chart-label" x="{{ point.x }}" y="{{ bar_chart.label_y }}" text-anchor="middle">{{ point.label }}</text>{% endif %}
+        {% endfor %}
+      </svg>
+    </div>
+    <div class="chart-legend" aria-label="Легенда">
+      <span><i class="legend-swatch cost-swatch"></i>Затраты</span>
+      <span><i class="legend-swatch charge-swatch"></i>Начисления</span>
+    </div>
+    {% else %}
+    <p class="empty">Нет данных: за выбранный период нет завершённых ремонтов и начислений.</p>
+    {% endif %}
+  </section>
+  <div class="finance-chart-pair">
+    <section class="finance-chart" aria-labelledby="contractor-chart-title">
+      <h3 id="contractor-chart-title">Затраты по подрядчикам</h3>
+      {% if contractor_rows %}
+      <div class="donut-layout">
+        <svg class="donut-svg" viewBox="0 0 160 160" role="img" aria-label="Затраты по подрядчикам">
+          <circle class="donut-track" cx="80" cy="80" r="54" pathLength="1000"/>
+          {% for row in contractor_rows %}
+          <circle class="donut-segment" cx="80" cy="80" r="54" pathLength="1000" stroke="{{ row.color }}" stroke-dasharray="{{ row.units }} {{ 1000 - row.units }}" stroke-dashoffset="-{{ row.offset }}">
+            <title>{{ row.name }}: {{ row.amount_rub }} руб., {{ row.share }}</title>
+          </circle>
+          {% endfor %}
+        </svg>
+        <ul class="chart-legend-list">
+          {% for row in contractor_rows %}
+          <li><i class="legend-swatch" style="background: {{ row.color }}"></i><span>{{ row.name }}<small>{{ row.share }}</small></span><strong class="numeric">{{ row.amount_rub }} руб.</strong></li>
+          {% endfor %}
+        </ul>
+      </div>
+      {% else %}
+      <p class="empty">Нет данных: за выбранный период нет завершённых ремонтов.</p>
+      {% endif %}
+    </section>
+    <section class="finance-chart" aria-labelledby="tenant-chart-title">
+      <h3 id="tenant-chart-title">Начислено по арендаторам</h3>
+      {% if tenant_rows %}
+      <ul class="tenant-bars">
+        {% for row in tenant_rows %}
+        <li>
+          <div class="tenant-bar-label"><span>{{ row.name }}</span><strong class="numeric">{{ row.amount_rub }} руб.</strong></div>
+          <div class="tenant-bar-track"><span style="width: {{ row.width }}%; background: {{ row.color }}"></span></div>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p class="empty">За выбранный период нет начислений.</p>
+      {% endif %}
+    </section>
+  </div>
+</div>

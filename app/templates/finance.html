@@ -1,0 +1,77 @@
+{% extends "_base.html" %}
+{% set active_page = "finance" %}
+{% block title %}Финансы — Где мой контейнер?{% endblock %}
+{% block page_title %}Финансы{% endblock %}
+{% block page_subtitle %}Затраты на ремонты и начисления за аренду за выбранный период.{% endblock %}
+{% block content %}
+{% for error in errors %}
+<p class="error" role="alert">{{ error }}</p>
+{% endfor %}
+<section class="card finance-panel">
+  {% include "_finance_period.html" %}
+  {% include "_finance_metrics.html" %}
+  {% include "_finance_charts.html" %}
+  <p class="finance-separate-note">Затраты и начисления считаются отдельно, итог не выводится.</p>
+</section>
+<div class="finance-tables">
+  <section class="card finance-table-panel">
+    <h2>На что потрачено</h2>
+    {% if cost_rows %}
+    <div class="table-wrap finance-table-wrap">
+      <table class="finance-table">
+        <thead>
+          <tr><th>Дата завершения</th><th>Контейнер</th><th>Подрядчик</th><th>Повреждение</th><th class="amount-head">Сумма, руб.</th></tr>
+        </thead>
+        <tbody>
+          {% for row in cost_rows %}
+          <tr class="cost-row">
+            <td>{{ row.finished_date }}</td>
+            <td><a class="mono number-link" href="/containers/{{ row.number }}{% if as_of %}?as_of={{ as_of }}{% endif %}">{{ row.number }}</a></td>
+            <td>{{ row.contractor }}</td>
+            <td>{{ row.description }}</td>
+            <td class="rub">{{ row.cost_rub }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+        <tfoot>
+          <tr><th colspan="4">Итого</th><td class="rub" data-cost-total="{{ repair_total_kop }}">{{ repair_total_rub }}</td></tr>
+        </tfoot>
+      </table>
+    </div>
+    {% else %}
+    <p class="empty">Нет данных: за выбранный период нет завершённых ремонтов.</p>
+    {% endif %}
+  </section>
+  <section class="card finance-table-panel">
+    <h2>Начисления</h2>
+    {% if charge_rows %}
+    <div class="table-wrap finance-table-wrap">
+      <table class="finance-table">
+        <thead>
+          <tr><th>Дата возврата</th><th>Контейнер</th><th>Арендатор</th><th>Дней всего</th><th>Льготных</th><th>Платных</th><th class="amount-head">Ставка, руб.</th><th class="amount-head">Сумма, руб.</th></tr>
+        </thead>
+        <tbody>
+          {% for row in charge_rows %}
+          <tr class="charge-row">
+            <td>{{ row.returned_date }}</td>
+            <td><a class="mono number-link" href="/containers/{{ row.number }}{% if as_of %}?as_of={{ as_of }}{% endif %}">{{ row.number }}</a></td>
+            <td>{{ row.tenant }}</td>
+            <td class="numeric">{{ row.total_days }}</td>
+            <td class="numeric">{{ row.free_used }}</td>
+            <td class="numeric">{{ row.paid_days }}</td>
+            <td class="rub">{{ row.rate_rub }}</td>
+            <td class="rub">{{ row.amount_rub }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+        <tfoot>
+          <tr><th colspan="7">Итого</th><td class="rub" data-charge-total="{{ rental_total_kop }}">{{ rental_total_rub }}</td></tr>
+        </tfoot>
+      </table>
+    </div>
+    {% else %}
+    <p class="empty">За выбранный период нет начислений.</p>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

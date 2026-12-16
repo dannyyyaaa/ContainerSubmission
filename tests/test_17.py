@@ -156,7 +156,7 @@ def group_count(html, key):
 
 
 def costs_total(html):
-    match = re.search(r'class="costs-total">Итого за период: ([\d,]+) руб\.', html)
+    match = re.search(r'class="costs-total">Итого затраты на ремонт: ([\d ]+,\d{2}) руб\.', html)
     assert match, "итог затрат не найден"
     return match.group(1)
 
@@ -166,7 +166,7 @@ def test_initial_slice_8_7_1(tmp_path):
     app, passwords = setup_park(tmp_path, key="t17-a", stage="assigned")
     client = TestClient(app)
     login(client, "manager", passwords["manager"])
-    html = get_summary(client, at="2026-12-02T00:00")
+    html = get_summary(client, as_of="2026-12-02T00:00")
     assert "Всего контейнеров: 8. Сумма групп: 8." in html
     assert group_count(html, "unknown") == 7
     assert group_count(html, "in_use") == 1
@@ -182,7 +182,7 @@ def test_repair_open_has_no_costs(tmp_path):
     app, passwords = setup_park(tmp_path, key="t17-b", stage="repair_open")
     client = TestClient(app)
     login(client, "manager", passwords["manager"])
-    html = get_summary(client, at="2026-12-05T10:30")
+    html = get_summary(client, as_of="2026-12-05T10:30")
     assert group_count(html, "repair") == 1
     assert group_count(html, "in_use") == 0
     assert group_count(html, "unknown") == 7
@@ -195,35 +195,43 @@ def test_finished_idle_and_3200_once(tmp_path):
     app, passwords = setup_park(tmp_path, key="t17-c", stage="finished")
     client = TestClient(app)
     login(client, "accountant", passwords["accountant"])
-    html = get_summary(client, at="2026-12-06T00:00")
+    html = get_summary(client, as_of="2026-12-06T00:00")
     assert group_count(html, "idle") == 1
     assert group_count(html, "repair") == 0
     assert "Всего контейнеров: 8. Сумма групп: 8." in html
-    assert costs_total(html) == "3200,00"
+    assert costs_total(html) == "3 200,00"
     rows = re.findall(r'class="cost-row"', html)
     assert len(rows) == 1
     assert re.search(
         r'class="cost-row".*?' + NUMBER + r'.*?событие №\d+.*?05\.12\.2026 11:00'
-        r'.*?3200,00',
+        r'.*?3 200,00',
         html,
         re.DOTALL,
     )
 
 
-def test_period_bounds_exclusive_end(tmp_path):
-    """Границы [начало, конец): ремонт 05.12 11:00 учитывается строго внутри."""
+def test_period_bounds_inclusive_end(tmp_path):
+    """Обе календарные даты включительны; внутри кода конец — следующий день."""
     app, passwords = setup_park(tmp_path, key="t17-d", stage="finished")
     client = TestClient(app)
     login(client, "accountant", passwords["accountant"])
     at = "2026-12-10T00:00"
-    before = get_summary(client, at=at, start="2026-12-01", end="2026-12-05")
+    before = get_summary(
+        client, as_of=at, period_from="2026-12-01", period_to="2026-12-04"
+    )
     assert costs_total(before) == "0,00"
-    after = get_summary(client, at=at, start="2026-12-06", end="2026-12-31")
+    after = get_summary(
+        client, as_of=at, period_from="2026-12-06", period_to="2026-12-31"
+    )
     assert costs_total(after) == "0,00"
-    inside = get_summary(client, at=at, start="2026-12-05", end="2026-12-06")
-    assert costs_total(inside) == "3200,00"
-    wide = get_summary(client, at=at, start="2026-12-01", end="2026-12-31")
-    assert costs_total(wide) == "3200,00"
+    inside = get_summary(
+        client, as_of=at, period_from="2026-12-05", period_to="2026-12-05"
+    )
+    assert costs_total(inside) == "3 200,00"
+    wide = get_summary(
+        client, as_of=at, period_from="2026-12-01", period_to="2026-12-31"
+    )
+    assert costs_total(wide) == "3 200,00"
     assert len(re.findall(r'class="cost-row"', wide)) == 1
 
 
@@ -234,10 +242,10 @@ def test_projection_matches_board(tmp_path):
     login(client, "dispatcher", passwords["dispatcher"])
     board = client.get("/", params={"q": NUMBER}).text
     assert re.search(NUMBER + r"[\s\S]*?простой", board)
-    html = get_summary(client, at="2026-12-06T00:00")
+    html = get_summary(client, as_of="2026-12-06T00:00")
     assert group_count(html, "idle") == 1
     assert group_count(html, "repair") == 0
-    early = get_summary(client, at="2026-12-01T08:30")
+    early = get_summary(client, as_of="2026-12-01T08:30")
     assert re.search(r'data-group="in_use".*?' + NUMBER, early, re.DOTALL)
 
 
@@ -246,7 +254,7 @@ def test_slice_before_registration_empty(tmp_path):
     app, passwords = setup_park(tmp_path, key="t17-g", stage="assigned")
     client = TestClient(app)
     login(client, "dispatcher", passwords["dispatcher"])
-    html = get_summary(client, at="2026-11-29T00:00")
+    html = get_summary(client, as_of="2026-11-29T00:00")
     assert "Всего контейнеров: 0. Сумма групп: 0." in html
 
 

@@ -1,106 +1,108 @@
-<!DOCTYPE html>
-<html lang="ru">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Сводка парка — Где мой контейнер?</title>
-  <link rel="stylesheet" href="/static/style.css">
-</head>
-<body>
-  <header class="appbar">
-    <div class="brand">
-      <span class="brand-mark" aria-hidden="true"></span>
-      <h1>Сводка парка</h1>
+{% extends "_base.html" %}
+{% set active_page = "summary" %}
+{% block title %}Сводка парка — Где мой контейнер?{% endblock %}
+{% block page_title %}Сводка парка{% endblock %}
+{% block page_subtitle %}Состояние на общем срезе и финансы за выбранный период.{% endblock %}
+{% block content %}
+{% for error in errors %}
+<p class="error" role="alert">{{ error }}</p>
+{% endfor %}
+<p class="rules">{{ rules }}</p>
+<section class="card">
+  <h2>Параметры среза и периода</h2>
+  <form action="/summary" method="get" class="filter-form summary-filters">
+    <label for="as_of">Момент среза (Москва)
+      <input type="datetime-local" id="as_of" name="as_of" value="{{ as_of }}">
+    </label>
+    <label for="period_from">С
+      <input type="date" id="period_from" name="period_from" value="{{ period_from }}" required>
+    </label>
+    <label for="period_to">По (включительно)
+      <input type="date" id="period_to" name="period_to" value="{{ period_to }}" required>
+    </label>
+    <button type="submit">Показать</button>
+  </form>
+  <div class="chips period-chips" aria-label="Быстрый выбор периода">
+    {% for item in quick_periods %}
+    <a class="chip-filter{% if selected_period == item['key'] %} active{% endif %}" href="{{ item['url'] }}">{{ item["label"] }}</a>
+    {% endfor %}
+  </div>
+  <p class="period-label">Период по Москве: {{ period_start_msk }}–{{ period_end_msk }}, обе даты включительно.</p>
+</section>
+<section class="card">
+  <h2>Состояние на {{ at_msk }}</h2>
+  <p class="fleet-total">Всего контейнеров: {{ total }}. Сумма групп: {{ groups_sum }}.</p>
+  <div class="fleet-strip" role="img" aria-label="Пропорции групп в парке">
+    {% for key, label in groups_ru %}
+    <span class="fleet-segment st-{{ key }}" style="--share: {{ (groups[key] | length * 100 / total) if total else 0 }}%" title="{{ label }}: {{ groups[key] | length }}"></span>
+    {% endfor %}
+  </div>
+  <div class="table-wrap groups-wrap">
+    <table class="groups">
+      <thead>
+        <tr><th>Группа</th><th>Количество</th><th>Контейнеры</th></tr>
+      </thead>
+      <tbody>
+        {% for key, label in groups_ru %}
+        <tr data-group="{{ key }}">
+          <th><span class="chip st-{{ key }}">{{ label }}</span></th>
+          <td class="count">{{ groups[key] | length }}</td>
+          <td class="numbers">
+            {% if groups[key] %}
+            <details class="numbers-list">
+              <summary>Показать номера</summary>
+              {% for number in groups[key] %}
+              <a class="mono" href="/containers/{{ number }}{{ as_of_query }}">{{ number }}</a>{% if not loop.last %}, {% endif %}
+              {% endfor %}
+            </details>
+            {% else %}—
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+<section class="card finance-panel">
+  <h2>Финансы за период</h2>
+  {% if not show_finance %}
+  <p class="costs-hidden">Финансы доступны менеджеру и бухгалтеру</p>
+  {% else %}
+  <div class="finance-grid">
+    <div class="finance-metric">
+      <span>Затраты на ремонт</span>
+      <strong class="finance-value" data-finance="repair">{{ repair_total_rub }} руб.</strong>
+      <span>Завершённых ремонтов: {{ repair_count }}</span>
     </div>
-    <nav>
-      <a href="/">Поиск</a>
-      <a href="/summary" class="active" aria-current="page">Сводка</a>
-      {% if user["role"] == "dispatcher" %}
-      <a href="/import">Импорт реестра</a>
-      {% endif %}
-    </nav>
-    <form action="/logout" method="post" class="appbar-user">
-      <input type="hidden" name="csrf" value="{{ csrf }}">
-      <span class="user-chip">{{ user["login"] }} · {{ msg.ROLE_RU[user["role"]] }}</span>
-      <button type="submit" class="btn-secondary">Выйти</button>
-    </form>
-  </header>
-  <main>
-    <p class="rules">{{ rules }}</p>
-    <section class="card">
-      <h2>Параметры среза</h2>
-      <form action="/summary" method="get" class="filter-form">
-        <label for="at">Момент среза (Москва)
-          <input type="datetime-local" id="at" name="at" value="{{ at }}">
-        </label>
-        <label for="start">Начало периода затрат
-          <input type="date" id="start" name="start" value="{{ start }}">
-        </label>
-        <label for="end">Конец периода (не включая)
-          <input type="date" id="end" name="end" value="{{ end }}">
-        </label>
-        <button type="submit">Показать</button>
-      </form>
-    </section>
-    <section class="card">
-      <h2>Состояния на {{ at_msk }}</h2>
-      <p class="fleet-total">Всего контейнеров: {{ total }}. Сумма групп: {{ groups_sum }}.</p>
-      <div class="table-wrap">
-      <table class="groups">
-        <thead>
-          <tr><th>Группа</th><th>Количество</th><th>Контейнеры</th></tr>
-        </thead>
-        <tbody>
-          {% for key, label in groups_ru %}
-          <tr data-group="{{ key }}">
-            <th><span class="chip st-{{ key }}">{{ label }}</span></th>
-            <td class="count">{{ groups[key] | length }}</td>
-            <td class="numbers">
-              {% if groups[key] %}
-              <details class="numbers-list">
-                <summary>Показать номера</summary>
-                {% for number in groups[key] %}
-                <a class="mono" href="/containers/{{ number }}">{{ number }}</a>{% if not loop.last %}, {% endif %}
-                {% endfor %}
-              </details>
-              {% else %}—
-              {% endif %}
-            </td>
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-      </div>
-    </section>
-    <section class="card">
-      <h2>Расходы на ремонт за период [{{ start_msk }}, {{ end_msk }})</h2>
-      {% if not show_finance %}
-      <p class="costs-hidden">Доступно менеджеру и бухгалтеру</p>
-      {% else %}
-      <p class="costs-total">Итого за период: {{ costs_total_rub }} руб.</p>
-      {% if costs %}
-      <div class="table-wrap">
-      <table class="costs">
-        <thead>
-          <tr><th>Контейнер</th><th>Событие</th><th>Завершён (Москва)</th><th>Сумма, руб.</th></tr>
-        </thead>
-        <tbody>
-          {% for row in costs %}
-          <tr class="cost-row">
-            <td><a class="mono number-link" href="/containers/{{ row['number'] }}">{{ row["number"] }}</a></td>
-            <td class="event">событие №{{ row["event_id"] }}</td>
-            <td>{{ row["at_msk"] }}</td>
-            <td class="rub">{{ row["cost_rub"] }}</td>
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-      </div>
-      {% else %}
-      <p class="empty">Завершённых ремонтов в периоде нет.</p>
-      {% endif %}
-      {% endif %}
-    </section>
-  </main>
-</body>
-</html>
+    <div class="finance-metric">
+      <span>Начислено за аренду</span>
+      <strong class="finance-value" data-finance="rental">{{ rental_total_rub }} руб.</strong>
+      <span>Возвратов: {{ return_count }}</span>
+    </div>
+  </div>
+  <p class="costs-total">Итого затраты на ремонт: {{ costs_total_rub }} руб.</p>
+  {% if costs %}
+  <div class="table-wrap">
+    <table class="costs">
+      <thead>
+        <tr><th>Контейнер</th><th>Событие</th><th>Завершён (Москва)</th><th>Сумма, руб.</th></tr>
+      </thead>
+      <tbody>
+        {% for row in costs %}
+        <tr class="cost-row">
+          <td><a class="mono number-link" href="/containers/{{ row['number'] }}{{ as_of_query }}">{{ row["number"] }}</a></td>
+          <td class="event">событие №{{ row["event_id"] }}</td>
+          <td>{{ row["at_msk"] }}</td>
+          <td class="rub">{{ row["cost_rub"] }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="empty">Завершённых ремонтов в периоде нет.</p>
+  {% endif %}
+  {% endif %}
+</section>
+{% endblock %}

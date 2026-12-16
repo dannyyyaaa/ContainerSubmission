@@ -1,51 +1,29 @@
-<!DOCTYPE html>
-<html lang="ru">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Импорт реестра — Где мой контейнер?</title>
-  <link rel="stylesheet" href="/static/style.css">
-</head>
-<body>
-  <header class="appbar">
-    <div class="brand">
-      <span class="brand-mark" aria-hidden="true"></span>
-      <h1>Импорт реестра</h1>
-    </div>
-    <nav>
-      <a href="/">Поиск</a>
-      <a href="/summary">Сводка</a>
-      <a href="/import" class="active" aria-current="page">Импорт реестра</a>
-    </nav>
-    <form action="/logout" method="post" class="appbar-user">
-      <input type="hidden" name="csrf" value="{{ csrf }}">
-      <span class="user-chip">{{ user["login"] }} · {{ msg.ROLE_RU[user["role"]] }}</span>
-      <button type="submit" class="btn-secondary">Выйти</button>
-    </form>
-  </header>
-  <main>
-    <section class="card">
-      <h2>Загрузка файла</h2>
-      <p class="hint"><a href="/import/example" download>Скачать пример реестра (XLSX)</a> — синтетический файл на 10 строк, можно проверить импорт без своих данных.</p>
-      <form method="post" action="/imports/preview" enctype="multipart/form-data">
-        <input type="hidden" name="csrf" value="{{ csrf }}">
-        <label>Профиль
-          <select name="profile">
-            <option value="auto" selected>Определить автоматически</option>
-            <option value="registry">Простой реестр (Номер, Тип)</option>
-            <option value="equipment">Книга оборудования</option>
-          </select>
-        </label>
-        <label>Файл Excel (XLSX, до 5 МБ)
-          <input type="file" name="file" accept=".xlsx" required>
-        </label>
-        <button type="submit">Предпросмотр</button>
-      </form>
-      <form method="post" action="/imports/sample">
-        <input type="hidden" name="csrf" value="{{ csrf }}">
-        <button type="submit">Попробовать на примере</button>
-      </form>
-    </section>
-  </main>
-</body>
-</html>
+{% extends "_base.html" %}
+{% set active_page = "import" %}
+{% block title %}Импорт реестра — Где мой контейнер?{% endblock %}
+{% block page_title %}Импорт реестра{% endblock %}
+{% block page_subtitle %}Проверьте синтетический пример или загрузите файл XLSX перед подтверждением.{% endblock %}
+{% block content %}
+<section class="card import-panel">
+  <h2>Загрузка файла</h2>
+  <p class="hint"><a href="/import/example" download>Скачать пример реестра (XLSX)</a> — синтетический файл на 10 строк, можно проверить импорт без своих данных.</p>
+  <form method="post" action="/imports/preview" enctype="multipart/form-data" class="import-form">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label>Профиль
+      <select name="profile">
+        <option value="auto" selected>Определить автоматически</option>
+        <option value="registry">Простой реестр (Номер, Тип)</option>
+        <option value="equipment">Книга оборудования</option>
+      </select>
+    </label>
+    <label>Файл Excel (XLSX, до 5 МБ)
+      <input type="file" name="file" accept=".xlsx" required>
+    </label>
+    <button type="submit">Предпросмотр</button>
+  </form>
+  <form method="post" action="/imports/sample">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <button type="submit" class="btn-secondary">Попробовать на примере</button>
+  </form>
+</section>
+{% endblock %}

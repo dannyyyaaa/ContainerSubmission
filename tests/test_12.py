@@ -142,7 +142,7 @@ def test_charge_450000_and_breakdown(tmp_path):
     assert charge["return_event_id"] == pair["RETURNED"]
     card = client.get(response.headers["location"]).text
     assert "Начисления" in card
-    assert "4500,00 руб." in card
+    assert "4 500,00 руб." in card
     assert "5 дн., льготных 2, платных 3" in card
     assert f'href="#event-{pair["ISSUED"]}"' in card
     assert f'href="#event-{pair["RETURNED"]}"' in card

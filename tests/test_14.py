@@ -145,13 +145,13 @@ def test_repair_flow_links_and_320000(tmp_path):
     )
     assert finish.status_code == 303, finish.text
     html = client.get(f"/containers/{NUMBER}").text
-    assert "3200,00" not in html  # терминал не видит финансовые детали
+    assert "3 200,00" not in html  # терминал не видит финансовые детали
     assert "исправен" in html
     assert "простой" in html
     manager = TestClient(app)
     login(manager, "manager", passwords["manager"])
     card_m = manager.get(f"/containers/{NUMBER}").text
-    assert "3200,00" in card_m  # менеджер видит сумму ремонта
+    assert "3 200,00" in card_m  # менеджер видит сумму ремонта
     repairs = db_rows(app, "SELECT * FROM repairs")
     assert len(repairs) == 1
     row = dict(repairs[0])

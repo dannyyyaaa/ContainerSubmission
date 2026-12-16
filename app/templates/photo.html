@@ -1,46 +1,32 @@
-<!DOCTYPE html>
-<html lang="ru">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Фото осмотра {{ container["number"] }} — Где мой контейнер?</title>
-  <link rel="stylesheet" href="/static/style.css">
-</head>
-<body>
-  <header class="appbar">
-    <div class="brand">
-      <span class="brand-mark" aria-hidden="true"></span>
-      <h1>Фото осмотра контейнера <span class="mono">{{ container["number"] }}</span></h1>
-    </div>
-    <nav>
-      <a href="/">Доска</a>
-      <a href="/containers/{{ container["number"] }}">Карточка</a>
-    </nav>
-    <form action="/logout" method="post" class="appbar-user">
-      <input type="hidden" name="csrf" value="{{ csrf }}">
-      <span class="user-chip">{{ user["login"] }} · {{ msg.ROLE_RU[user["role"]] }}</span>
-      <button type="submit" class="btn-secondary">Выйти</button>
-    </form>
-  </header>
-  <main>
-    <section class="card">
-      <p>
-        <a class="btn-secondary" href="/containers/{{ container["number"] }}">К карточке контейнера</a>
-        <a class="btn-secondary" href="/containers/{{ container["number"] }}/inspection">К осмотру</a>
-      </p>
-      <p>
-        <img src="/photos/{{ photo["key"] }}" alt="Фото осмотра контейнера {{ container["number"] }}"
-             style="max-width: 100%; height: auto;">
-      </p>
-      <dl>
-        <dt>Описание</dt>
-        <dd>{{ photo["description"] if photo["description"] else "Без повреждений" }}</dd>
-        <dt>Время осмотра</dt>
-        <dd>{{ photo["at"] }}</dd>
-        <dt>Автор</dt>
-        <dd>{{ photo["author"] }}</dd>
-      </dl>
-    </section>
-  </main>
-</body>
-</html>
+{% extends "_base.html" %}
+{% set active_page = "photo" %}
+{% block title %}Фото осмотра {{ container["number"] }} — Где мой контейнер?{% endblock %}
+{% block head_links %}
+<link rel="up" href="/containers/{{ container["number"] }}">
+<link rel="related" href="/containers/{{ container["number"] }}/inspection">
+{% endblock %}
+{% block page_title %}Фото осмотра{% endblock %}
+{% block page_subtitle %}Контейнер <span class="mono">{{ container["number"] }}</span>{% endblock %}
+{% block content %}
+<div class="photo-actions" aria-label="Навигация по осмотру">
+  <form action="/containers/{{ container["number"] }}" method="get">
+    <button type="submit" class="btn-secondary">К карточке контейнера</button>
+  </form>
+  <form action="/containers/{{ container["number"] }}/inspection" method="get">
+    <button type="submit" class="btn-secondary">К осмотру</button>
+  </form>
+</div>
+<div class="photo-layout">
+  <figure class="photo-frame">
+    <img src="/photos/{{ photo["key"] }}" alt="Фото осмотра контейнера {{ container["number"] }}">
+  </figure>
+  <section class="card">
+    <h2>Данные осмотра</h2>
+    <dl class="inspection-data">
+      <div><dt>Описание</dt><dd>{{ photo["description"] if photo["description"] else "Без повреждений" }}</dd></div>
+      <div><dt>Время осмотра (Москва)</dt><dd><time>{{ photo["at"] }}</time></dd></div>
+      <div><dt>Автор</dt><dd><span class="mono">{{ photo["author"] }}</span><br>{{ msg.ROLE_RU.get(photo["author"], "роль не указана") }}</dd></div>
+    </dl>
+  </section>
+</div>
+{% endblock %}

@@ -137,7 +137,7 @@ def five_steps(data_dir, key="t19"):
         )
         assert response.status_code == 303, response.text
     card = manager.get(f"/containers/{NUMBER}").text
-    assert "4500,00" in card
+    assert "4 500,00" in card
 
     # Шаг 3 (продолжение): терминал осматривает, открывает и завершает ремонт
     terminal = TestClient(app)
@@ -167,9 +167,9 @@ def five_steps(data_dir, key="t19"):
         )
         assert response.status_code == 303, response.text
     card = terminal.get(f"/containers/{NUMBER}").text
-    assert "3200,00" not in card  # терминал не видит финансовые детали ремонта
+    assert "3 200,00" not in card  # терминал не видит финансовые детали ремонта
     card_m = manager.get(f"/containers/{NUMBER}").text
-    assert "3200,00" in card_m
+    assert "3 200,00" in card_m
 
     # Шаг 4: бухгалтер отправляет счёт и обновляет статус, счёт один
     accountant = TestClient(app)
@@ -186,7 +186,7 @@ def five_steps(data_dir, key="t19"):
     assert "DEMO-0001" in accountant.get(f"/containers/{NUMBER}").text
 
     # Шаг 5: сводка 8/7/1 в начальном срезе, простой и 3200 после ремонта
-    early = dispatcher.get("/summary", params={"at": "2026-12-02T00:00"}).text
+    early = dispatcher.get("/summary", params={"as_of": "2026-12-02T00:00"}).text
     assert "Всего контейнеров: 8. Сумма групп: 8." in early
     assert re.search(
         r'data-group="unknown".*?<td class="count">7</td>', early, re.DOTALL
@@ -194,13 +194,13 @@ def five_steps(data_dir, key="t19"):
     assert re.search(
         r'data-group="in_use".*?<td class="count">1</td>', early, re.DOTALL
     )
-    late = dispatcher.get("/summary", params={"at": "2026-12-06T00:00"}).text
+    late = dispatcher.get("/summary", params={"as_of": "2026-12-06T00:00"}).text
     assert re.search(
         r'data-group="idle".*?<td class="count">1</td>', late, re.DOTALL
     )
-    assert "3200,00" not in late  # диспетчер не видит финансовые детали
-    late_m = manager.get("/summary", params={"at": "2026-12-06T00:00"}).text
-    assert "Итого за период: 3200,00 руб." in late_m
+    assert "3 200,00" not in late  # диспетчер не видит финансовые детали
+    late_m = manager.get("/summary", params={"as_of": "2026-12-06T00:00"}).text
+    assert "Итого затраты на ремонт: 3 200,00 руб." in late_m
     return app, passwords
 
 
@@ -239,7 +239,7 @@ def test_restart_keeps_result(tmp_path):
     assert invoice == ("DEMO-0001", "issued")
     assert charge[3] == 450000
     assert repair == (320000,)
-    summary = client.get("/summary", params={"at": "2026-12-06T00:00"}).text
+    summary = client.get("/summary", params={"as_of": "2026-12-06T00:00"}).text
     assert "Всего контейнеров: 8." in summary
 
 

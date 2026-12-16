@@ -83,4 +83,4 @@ def charges_for(conn: sqlite3.Connection, container_id: int) -> list:
 
 
 def format_rub(kop: int) -> str:
-    return f"{kop // 100},{kop % 100:02d}"
+    return f"{kop // 100:,}".replace(",", " ") + f",{kop % 100:02d}"

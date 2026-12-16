@@ -1,49 +1,75 @@
-<!DOCTYPE html>
-<html lang="ru">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{{ container["number"] }} — Где мой контейнер?</title>
-  <link rel="stylesheet" href="/static/style.css">
-</head>
-<body>
-  <header class="appbar">
-    <div class="brand">
-      <span class="brand-mark" aria-hidden="true"></span>
-      <h1>Контейнер <span class="mono">{{ container["number"] }}</span></h1>
-    </div>
-    <nav>
-      <a href="/">Доска</a>
-      <a href="/summary">Сводка</a>
-      {% if user["role"] == "dispatcher" %}
-      <a href="/import">Импорт реестра</a>
-      {% endif %}
-    </nav>
-    <form action="/logout" method="post" class="appbar-user">
-      <input type="hidden" name="csrf" value="{{ csrf }}">
-      <span class="user-chip">{{ user["login"] }} · {{ msg.ROLE_RU[user["role"]] }}</span>
-      <button type="submit" class="btn-secondary">Выйти</button>
-    </form>
-  </header>
-  <main>
-    {% if ok %}
-    <p class="ok" role="status">{{ ok }}</p>
+{% extends "_base.html" %}
+{% set active_page = "containers" %}
+{% block title %}{{ container["number"] }} — Где мой контейнер?{% endblock %}
+{% block page_title %}Карточка контейнера{% endblock %}
+{% block page_subtitle %}Состояние, события, аренда и начисления по единой истории.{% endblock %}
+{% block content %}
+{% for slice_error in errors %}
+<p class="error" role="alert">{{ slice_error }}</p>
+{% endfor %}
+{% if ok %}
+<p class="ok" role="status">{{ ok }}</p>
+{% endif %}
+{% if error %}
+<div class="error" role="alert">
+  <p>Действие не выполнено. Причина: {{ error.reason }}</p>
+  <p>Что сделать сначала: {{ error.next_step }}</p>
+  {% if error.action_url %}
+  <p><a class="button" href="{{ error.action_url }}">{{ error.action_label }}</a></p>
+  {% endif %}
+</div>
+{% endif %}
+<section class="card container-hero" aria-label="Номер и статус контейнера">
+  <div class="hero-head">
+    {% set number = container["number"] %}
+    <p class="hero-number mono">
+      <span class="sr-only">{{ number }}</span><span class="hero-owner" aria-hidden="true">{{ number[:4] }}</span><span class="hero-serial" aria-hidden="true">{{ number[4:10] }}</span><span class="hero-check" aria-hidden="true">{{ number[10:] }}</span>
+    </p>
+    <span class="chip chip-lg st-{{ state.status }}">{{ status_word }}</span>
+  </div>
+  <p class="state-slice">Состояние на {{ at_msk }}</p>
+  <p class="sr-only">Статус: {{ status_word }}. Терминал: {{ state.location or "—" }}. Загрузка: {{ load_word }}. Рейс: {{ state.trip or "—" }}. Арендатор: {{ state.tenant or "—" }}.</p>
+</section>
+<div class="container-layout">
+  <section class="card history-panel">
+    <h2>История</h2>
+    {% if history %}
+    {% set event_names = {
+      "ARRIVED": "Прибытие",
+      "ASSIGNED": "Назначение рейса",
+      "UNASSIGNED": "Снятие назначения",
+      "LOAD_SET": "Изменение загрузки",
+      "ISSUED": "Выдача в аренду",
+      "RETURNED": "Возврат из аренды",
+      "INSPECTED": "Осмотр",
+      "REPAIR_STARTED": "Начало ремонта",
+      "REPAIR_FINISHED": "Завершение ремонта"
+    } %}
+    <ol class="timeline">
+      {% for h in history %}
+      <li class="history-row{% if h["after_slice"] %} after-slice{% endif %}" id="event-{{ h["id"] }}" data-kind="{{ h["kind"] }}">
+        <div class="timeline-head">
+          <span class="timeline-kind">{{ event_names.get(h["kind"], h["kind"]) }}</span>
+          <span class="timeline-code mono">{{ h["kind"] }}</span>
+          <time class="timeline-time mono">{{ h["at"] }}</time>
+          {% if h["after_slice"] %}<span class="after-slice-label">после среза</span>{% endif %}
+        </div>
+        <p class="timeline-meta">Автор: {{ h["actor"] }}.</p>
+        {% if h["reason"] %}
+        <p class="timeline-meta">Причина: {{ h["reason"] }}.</p>
+        {% endif %}
+        <p class="timeline-diff"><span class="diff-label">До:</span> {{ h["before"] }}
+          <span aria-hidden="true">→</span> <span class="diff-label">После:</span> {{ h["after"] }}</p>
+      </li>
+      {% endfor %}
+    </ol>
+    {% else %}
+    <p class="empty">{{ msg.EMPTY_STATES["history"] }}</p>
     {% endif %}
-    {% if error %}
-    <div class="error" role="alert">
-      <p>Действие не выполнено. Причина: {{ error.reason }}</p>
-      <p>Что сделать сначала: {{ error.next_step }}</p>
-      {% if error.action_url %}
-      <p><a class="button" href="{{ error.action_url }}">{{ error.action_label }}</a></p>
-      {% endif %}
-    </div>
-    {% endif %}
+  </section>
+  <aside class="container-side">
     <section class="card">
-      <div class="hero-head">
-        <p class="hero-number mono">{{ container["number"] }}</p>
-        <span class="chip chip-lg st-{{ state.status }}">{{ status_word }}</span>
-      </div>
-      <p class="sr-only">Статус: {{ status_word }}. Терминал: {{ state.location or "—" }}. Загрузка: {{ load_word }}. Рейс: {{ state.trip or "—" }}. Арендатор: {{ state.tenant or "—" }}.</p>
+      <h2>Сведения</h2>
       <dl class="facts">
         <div><dt>Тип</dt><dd>{{ container["type"] or "—" }}</dd></div>
         <div><dt>Терминал</dt><dd>{{ state.location or "—" }}</dd></div>
@@ -54,138 +80,147 @@
     </section>
     {% if user["role"] == "dispatcher" %}
     <section class="card">
-      <h2>Новое событие</h2>
+      <h2>События</h2>
       <p class="hint">{{ msg.HINTS["time_msk"] }}</p>
-      {% macro time_reason(key) %}
-      <input type="hidden" name="csrf" value="{{ csrf }}">
-      <input type="hidden" name="request_key" value="{{ key }}">
-      <label>{{ msg.LABELS["time_msk"] }}
-        <input type="datetime-local" name="occurred_at" required>
-      </label>
-      <details class="reason">
-        <summary>Добавить причину</summary>
-        <label>Причина (необязательно)
-          <input type="text" name="reason">
+      <details class="event-actions">
+        <summary>Записать событие</summary>
+        {% macro time_reason(key) %}
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <input type="hidden" name="request_key" value="{{ key }}">
+        <label>{{ msg.LABELS["time_msk"] }}
+          <input type="datetime-local" name="occurred_at" required>
         </label>
+        <details class="reason">
+          <summary>Добавить причину</summary>
+          <label>Причина (необязательно)
+            <input type="text" name="reason">
+          </label>
+        </details>
+        {% endmacro %}
+        <form action="/containers/{{ container["number"] }}/events" method="post" class="event-form">
+          <h3 class="span-2">Прибытие на терминал</h3>
+          {{ time_reason(keys["ARRIVED"]) }}
+          <input type="hidden" name="kind" value="ARRIVED">
+          <label>{{ msg.LABELS["terminal"] }} <input type="text" name="location" required></label>
+          <label>{{ msg.LABELS["load"] }}
+            <select name="load"><option value="empty">{{ msg.LOAD_WORDS["empty"] }}</option><option value="laden">{{ msg.LOAD_WORDS["laden"] }}</option></select>
+          </label>
+          <label>{{ msg.LABELS["condition"] }}
+            <select name="condition"><option value="ok">исправен</option><option value="damaged">повреждён</option></select>
+          </label>
+          <button type="submit" class="span-2">{{ msg.BUTTONS["arrived"] }}</button>
+        </form>
+        <form action="/containers/{{ container["number"] }}/events" method="post" class="event-form">
+          <h3 class="span-2">Назначение рейса</h3>
+          {{ time_reason(keys["ASSIGNED"]) }}
+          <input type="hidden" name="kind" value="ASSIGNED">
+          <label>{{ msg.LABELS["trip"] }} <input type="text" name="trip" required placeholder="TR-204" class="mono"></label>
+          <button type="submit">{{ msg.BUTTONS["assigned"] }}</button>
+        </form>
+        <form action="/containers/{{ container["number"] }}/events" method="post" class="event-form">
+          <h3 class="span-2">Снятие назначения</h3>
+          {{ time_reason(keys["UNASSIGNED"]) }}
+          <input type="hidden" name="kind" value="UNASSIGNED">
+          <button type="submit">{{ msg.BUTTONS["unassigned"] }}</button>
+        </form>
+        <form action="/containers/{{ container["number"] }}/events" method="post" class="event-form">
+          <h3 class="span-2">Изменение загрузки</h3>
+          {{ time_reason(keys["LOAD_SET"]) }}
+          <input type="hidden" name="kind" value="LOAD_SET">
+          <label>{{ msg.LABELS["load"] }}
+            <select name="load"><option value="empty">{{ msg.LOAD_WORDS["empty"] }}</option><option value="laden">{{ msg.LOAD_WORDS["laden"] }}</option></select>
+          </label>
+          <button type="submit">{{ msg.BUTTONS["load_set"] }}</button>
+        </form>
       </details>
-      {% endmacro %}
-      <form action="/containers/{{ container["number"] }}/events" method="post" class="event-form">
-        <h3 class="span-2">Прибытие на терминал</h3>
-        {{ time_reason(keys["ARRIVED"]) }}
-        <input type="hidden" name="kind" value="ARRIVED">
-        <label>{{ msg.LABELS["terminal"] }} <input type="text" name="location" required></label>
-        <label>{{ msg.LABELS["load"] }}
-          <select name="load"><option value="empty">{{ msg.LOAD_WORDS["empty"] }}</option><option value="laden">{{ msg.LOAD_WORDS["laden"] }}</option></select>
-        </label>
-        <label>{{ msg.LABELS["condition"] }}
-          <select name="condition"><option value="ok">исправен</option><option value="damaged">повреждён</option></select>
-        </label>
-        <button type="submit" class="span-2">{{ msg.BUTTONS["arrived"] }}</button>
-      </form>
-      <form action="/containers/{{ container["number"] }}/events" method="post" class="event-form">
-        <h3 class="span-2">Назначение рейса</h3>
-        {{ time_reason(keys["ASSIGNED"]) }}
-        <input type="hidden" name="kind" value="ASSIGNED">
-        <label>{{ msg.LABELS["trip"] }} <input type="text" name="trip" required placeholder="TR-204" class="mono"></label>
-        <button type="submit">{{ msg.BUTTONS["assigned"] }}</button>
-      </form>
-      <form action="/containers/{{ container["number"] }}/events" method="post" class="event-form">
-        <h3 class="span-2">Снятие назначения</h3>
-        {{ time_reason(keys["UNASSIGNED"]) }}
-        <input type="hidden" name="kind" value="UNASSIGNED">
-        <button type="submit">{{ msg.BUTTONS["unassigned"] }}</button>
-      </form>
-      <form action="/containers/{{ container["number"] }}/events" method="post" class="event-form">
-        <h3 class="span-2">Изменение загрузки</h3>
-        {{ time_reason(keys["LOAD_SET"]) }}
-        <input type="hidden" name="kind" value="LOAD_SET">
-        <label>{{ msg.LABELS["load"] }}
-          <select name="load"><option value="empty">{{ msg.LOAD_WORDS["empty"] }}</option><option value="laden">{{ msg.LOAD_WORDS["laden"] }}</option></select>
-        </label>
-        <button type="submit">{{ msg.BUTTONS["load_set"] }}</button>
-      </form>
     </section>
     {% endif %}
     {% if user["role"] == "manager" %}
     <section class="card">
       <h2>Аренда</h2>
       <p class="hint">{{ msg.HINTS["time_msk"] }}</p>
-      <form action="/containers/{{ container["number"] }}/rent" method="post" class="event-form">
-        <h3 class="span-2">Выдача в аренду</h3>
-        <input type="hidden" name="csrf" value="{{ csrf }}">
-        <input type="hidden" name="request_key" value="{{ rent_keys["issue"] }}">
-        <input type="hidden" name="action" value="issue">
-        <label>{{ msg.LABELS["time_msk"] }} (выдача)
-          <input type="datetime-local" name="occurred_at" required>
-        </label>
-        <label>{{ msg.LABELS["tenant"] }} <input type="text" name="tenant" required placeholder="ООО «Демо»"></label>
-        <label>{{ msg.LABELS["rate"] }} <input type="text" name="rate" required placeholder="1500.00"></label>
-        <label>{{ msg.LABELS["free_days"] }} <input type="number" name="free_days" min="0" step="1" value="0" required></label>
-        <details class="reason">
-          <summary>Добавить причину</summary>
-          <label>Причина (необязательно) <input type="text" name="reason"></label>
-        </details>
-        <button type="submit" class="span-2">{{ msg.BUTTONS["issue"] }}</button>
-      </form>
-      <form action="/containers/{{ container["number"] }}/rent" method="post" class="event-form">
-        <h3 class="span-2">Возврат из аренды</h3>
-        <input type="hidden" name="csrf" value="{{ csrf }}">
-        <input type="hidden" name="request_key" value="{{ rent_keys["return"] }}">
-        <input type="hidden" name="action" value="return">
-        <label>{{ msg.LABELS["time_msk"] }} (возврат)
-          <input type="datetime-local" name="occurred_at" required>
-        </label>
-        <label>{{ msg.LABELS["terminal"] }} <input type="text" name="location" required></label>
-        <label>{{ msg.LABELS["load"] }}
-          <select name="load"><option value="empty">{{ msg.LOAD_WORDS["empty"] }}</option><option value="laden">{{ msg.LOAD_WORDS["laden"] }}</option></select>
-        </label>
-        <details class="reason">
-          <summary>Добавить причину</summary>
-          <label>Причина (необязательно) <input type="text" name="reason"></label>
-        </details>
-        <button type="submit" class="span-2">{{ msg.BUTTONS["return"] }}</button>
-      </form>
+      <details class="event-actions">
+        <summary>Записать событие</summary>
+        <form action="/containers/{{ container["number"] }}/rent" method="post" class="event-form">
+          <h3 class="span-2">Выдача в аренду</h3>
+          <input type="hidden" name="csrf" value="{{ csrf }}">
+          <input type="hidden" name="request_key" value="{{ rent_keys["issue"] }}">
+          <input type="hidden" name="action" value="issue">
+          <label>{{ msg.LABELS["time_msk"] }} (выдача)
+            <input type="datetime-local" name="occurred_at" required>
+          </label>
+          <label>{{ msg.LABELS["tenant"] }} <input type="text" name="tenant" required placeholder="ООО «Демо»"></label>
+          <label>{{ msg.LABELS["rate"] }} <input type="text" name="rate" required placeholder="1500.00"></label>
+          <label>{{ msg.LABELS["free_days"] }} <input type="number" name="free_days" min="0" step="1" value="0" required></label>
+          <details class="reason">
+            <summary>Добавить причину</summary>
+            <label>Причина (необязательно) <input type="text" name="reason"></label>
+          </details>
+          <button type="submit" class="span-2">{{ msg.BUTTONS["issue"] }}</button>
+        </form>
+        <form action="/containers/{{ container["number"] }}/rent" method="post" class="event-form">
+          <h3 class="span-2">Возврат из аренды</h3>
+          <input type="hidden" name="csrf" value="{{ csrf }}">
+          <input type="hidden" name="request_key" value="{{ rent_keys["return"] }}">
+          <input type="hidden" name="action" value="return">
+          <label>{{ msg.LABELS["time_msk"] }} (возврат)
+            <input type="datetime-local" name="occurred_at" required>
+          </label>
+          <label>{{ msg.LABELS["terminal"] }} <input type="text" name="location" required></label>
+          <label>{{ msg.LABELS["load"] }}
+            <select name="load"><option value="empty">{{ msg.LOAD_WORDS["empty"] }}</option><option value="laden">{{ msg.LOAD_WORDS["laden"] }}</option></select>
+          </label>
+          <details class="reason">
+            <summary>Добавить причину</summary>
+            <label>Причина (необязательно) <input type="text" name="reason"></label>
+          </details>
+          <button type="submit" class="span-2">{{ msg.BUTTONS["return"] }}</button>
+        </form>
+      </details>
     </section>
     {% endif %}
     {% if user["role"] == "terminal" %}
     <section class="card">
       <h2>Ремонт</h2>
       <p class="hint">{{ msg.HINTS["time_msk"] }}</p>
-      <form action="/containers/{{ container["number"] }}/repair" method="post" class="event-form">
-        <h3 class="span-2">Начало ремонта</h3>
-        <input type="hidden" name="csrf" value="{{ csrf }}">
-        <input type="hidden" name="request_key" value="{{ repair_keys["start"] }}">
-        <input type="hidden" name="action" value="start">
-        <label>{{ msg.LABELS["time_msk"] }} (начало)
-          <input type="datetime-local" name="occurred_at" required>
-        </label>
-        <label>{{ msg.LABELS["contractor"] }} <input type="text" name="contractor" required placeholder="ДемоСервис"></label>
-        <details class="reason">
-          <summary>Добавить причину</summary>
-          <label>Причина (необязательно) <input type="text" name="reason"></label>
-        </details>
-        <button type="submit" class="span-2">{{ msg.BUTTONS["repair_start"] }}</button>
-      </form>
-      <form action="/containers/{{ container["number"] }}/repair" method="post" class="event-form">
-        <h3 class="span-2">Завершение ремонта</h3>
-        <input type="hidden" name="csrf" value="{{ csrf }}">
-        <input type="hidden" name="request_key" value="{{ repair_keys["finish"] }}">
-        <input type="hidden" name="action" value="finish">
-        <label>{{ msg.LABELS["time_msk"] }} (завершение)
-          <input type="datetime-local" name="occurred_at" required>
-        </label>
-        <label>{{ msg.LABELS["cost"] }} <input type="text" name="cost" required placeholder="3200.00"></label>
-        <details class="reason">
-          <summary>Добавить причину</summary>
-          <label>Причина (необязательно) <input type="text" name="reason"></label>
-        </details>
-        <button type="submit" class="span-2">{{ msg.BUTTONS["repair_finish"] }}</button>
-      </form>
+      <details class="event-actions">
+        <summary>Записать событие</summary>
+        <form action="/containers/{{ container["number"] }}/repair" method="post" class="event-form">
+          <h3 class="span-2">Начало ремонта</h3>
+          <input type="hidden" name="csrf" value="{{ csrf }}">
+          <input type="hidden" name="request_key" value="{{ repair_keys["start"] }}">
+          <input type="hidden" name="action" value="start">
+          <label>{{ msg.LABELS["time_msk"] }} (начало)
+            <input type="datetime-local" name="occurred_at" required>
+          </label>
+          <label>{{ msg.LABELS["contractor"] }} <input type="text" name="contractor" required placeholder="ДемоСервис"></label>
+          <details class="reason">
+            <summary>Добавить причину</summary>
+            <label>Причина (необязательно) <input type="text" name="reason"></label>
+          </details>
+          <button type="submit" class="span-2">{{ msg.BUTTONS["repair_start"] }}</button>
+        </form>
+        <form action="/containers/{{ container["number"] }}/repair" method="post" class="event-form">
+          <h3 class="span-2">Завершение ремонта</h3>
+          <input type="hidden" name="csrf" value="{{ csrf }}">
+          <input type="hidden" name="request_key" value="{{ repair_keys["finish"] }}">
+          <input type="hidden" name="action" value="finish">
+          <label>{{ msg.LABELS["time_msk"] }} (завершение)
+            <input type="datetime-local" name="occurred_at" required>
+          </label>
+          <label>{{ msg.LABELS["cost"] }} <input type="text" name="cost" required placeholder="3200.00"></label>
+          <details class="reason">
+            <summary>Добавить причину</summary>
+            <label>Причина (необязательно) <input type="text" name="reason"></label>
+          </details>
+          <button type="submit" class="span-2">{{ msg.BUTTONS["repair_finish"] }}</button>
+        </form>
+      </details>
     </section>
     {% endif %}
-    {% if repairs_list %}
     <section class="card">
       <h2>Ремонты</h2>
+      {% if repairs_list %}
       {% for r in repairs_list %}
       <p class="repair">
         Подрядчик {{ r["contractor"] }}, начат {{ r["started_at"] }}:
@@ -200,14 +235,18 @@
         {% endif %}
       </p>
       {% endfor %}
+      {% else %}
+      <p class="empty">Ремонтов пока нет.</p>
+      {% endif %}
     </section>
-    {% endif %}
-    {% if returned %}
     <section class="card">
       <h2>Осмотр</h2>
+      {% if returned %}
       <p><a class="button" href="/containers/{{ container["number"] }}/inspection">Перейти к осмотру</a></p>
+      {% else %}
+      <p class="hint">Осмотр станет доступен после возврата из аренды.</p>
+      {% endif %}
     </section>
-    {% endif %}
     {% if charges and user["role"] in ("manager", "accountant") %}
     <section class="card">
       <h2>Начисления</h2>
@@ -244,27 +283,6 @@
       {% endfor %}
     </section>
     {% endif %}
-    <section class="card">
-      <h2>История</h2>
-      {% if history %}
-      <ol class="timeline">
-        {% for h in history %}
-        <li class="history-row" id="event-{{ h["id"] }}">
-          <div class="timeline-head">
-            <span class="timeline-kind">{{ msg.OK_KIND_RU.get(h["kind"], h["kind"]) | capitalize }}</span>
-            <span class="timeline-code mono">{{ h["kind"] }}</span>
-            <time class="timeline-time mono">{{ h["at"] }}</time>
-          </div>
-          <p class="timeline-meta">Автор: {{ h["actor"] }}. Причина: {{ h["reason"] or "—" }}.</p>
-          <p class="timeline-diff"><span class="diff-label">До:</span> {{ h["before"] }}
-            <span aria-hidden="true">→</span> <span class="diff-label">После:</span> {{ h["after"] }}</p>
-        </li>
-        {% endfor %}
-      </ol>
-      {% else %}
-      <p class="empty">{{ msg.EMPTY_STATES["history"] }}</p>
-      {% endif %}
-    </section>
-  </main>
-</body>
-</html>
+  </aside>
+</div>
+{% endblock %}
