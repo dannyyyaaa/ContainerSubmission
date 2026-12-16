@@ -272,6 +272,9 @@ def create_app(config: dict | None = None) -> FastAPI:
         as_of: str | None = None,
         period_from: str | None = None,
         period_to: str | None = None,
+        bulk_saved: int | None = None,
+        bulk_failed: int | None = None,
+        bulk_errors: str | None = None,
     ):
         user = current_user(request)
         if user is None:
@@ -449,6 +452,16 @@ def create_app(config: dict | None = None) -> FastAPI:
                 "finance_url": finance_url,
                 "status_urls": status_urls,
                 "show_finance": show_finance,
+                "bulk_token": secrets.token_urlsafe(16),
+                "bulk_report": (
+                    {
+                        "saved": bulk_saved,
+                        "failed": bulk_failed,
+                        "errors": bulk_errors,
+                    }
+                    if bulk_saved is not None
+                    else None
+                ),
                 **finance,
             },
         )
@@ -1207,6 +1220,94 @@ def create_app(config: dict | None = None) -> FastAPI:
         return RedirectResponse(
             f"/containers/{iso.normalize(number)}?ok={kind}", status_code=303
         )
+
+    @app.post("/containers/bulk", response_class=HTMLResponse)
+    async def containers_bulk(request: Request):
+        user = current_user(request)
+        if user is None:
+            return login_redirect()
+        if require_role(user, "dispatcher"):
+            return HTMLResponse(
+                messages.forbidden(
+                    "групповые операции на доске (рейс, прибытие)",
+                    ("dispatcher",),
+                ),
+                status_code=403,
+            )
+        form = await request.form()
+        if not auth.check_csrf(user, form.get("csrf")):
+            return HTMLResponse("Неверный CSRF-токен", status_code=403)
+        action = str(form.get("action", ""))
+        if action not in ("assign", "arrived"):
+            return HTMLResponse("Неизвестная групповая операция", status_code=400)
+        token = str(form.get("bulk_token", "")).strip()
+        numbers = [
+            iso.normalize(str(value))
+            for value in form.getlist("number")
+            if str(value).strip()
+        ]
+        if not numbers:
+            return RedirectResponse(
+                "/?"
+                + urlencode(
+                    {"bulk_saved": 0, "bulk_failed": 0, "bulk_errors": "не выбрано ни одного контейнера"}
+                ),
+                status_code=303,
+            )
+        try:
+            occurred_at = msk_to_utc(str(form.get("occurred_at", "")))
+        except ValueError:
+            return HTMLResponse(
+                "Неверное время события: укажите дату и время по Москве.",
+                status_code=400,
+            )
+        if action == "assign":
+            kind = "ASSIGNED"
+            data = {"trip": str(form.get("trip", ""))}
+        else:
+            kind = "ARRIVED"
+            data = {
+                "location": str(form.get("location", "")),
+                "load": str(form.get("load", "")),
+                "condition": str(form.get("condition", "")),
+            }
+        reason = str(form.get("reason", "")).strip() or None
+        saved = 0
+        rejected: list[str] = []
+        conn = db.connect(cfg["db_path"])
+        try:
+            for number in numbers:
+                container = conn.execute(
+                    "SELECT id FROM containers WHERE number = ?", (number,)
+                ).fetchone()
+                if container is None:
+                    rejected.append(f"{number}: контейнер не найден")
+                    continue
+                request_key = f"bulk-{token}-{number}" if token else None
+                try:
+                    with db.operation(conn):
+                        events.append(
+                            conn,
+                            container["id"],
+                            kind,
+                            occurred_at,
+                            user["id"],
+                            data,
+                            reason=reason,
+                            request_key=request_key,
+                        )
+                except events.KeyConflictError:
+                    rejected.append(f"{number}: ключ операции уже использован с другими данными")
+                except events.EventError as exc:
+                    rejected.append(f"{number}: {exc}")
+                else:
+                    saved += 1
+        finally:
+            conn.close()
+        params = {"bulk_saved": saved, "bulk_failed": len(rejected)}
+        if rejected:
+            params["bulk_errors"] = "; ".join(rejected)
+        return RedirectResponse("/?" + urlencode(params), status_code=303)
 
     @app.post("/containers/{number}/rent", response_class=HTMLResponse)
     async def container_rent(request: Request, number: str):

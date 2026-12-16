@@ -61,15 +61,63 @@
     </label>
     <button type="submit">Найти</button>
   </form>
+  {% if bulk_report %}
+  <div class="card bulk-report{% if bulk_report["failed"] %} error{% else %} ok{% endif %}" role="status">
+    <p>Групповая операция: записано {{ bulk_report["saved"] }}, отклонено {{ bulk_report["failed"] }}.</p>
+    {% if bulk_report["errors"] %}<p>{{ bulk_report["errors"] }}</p>{% endif %}
+  </div>
+  {% endif %}
   {% if containers %}
+  {% if user["role"] == "dispatcher" %}
+  <form action="/containers/bulk" method="post" class="bulk-form">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="hidden" name="bulk_token" value="{{ bulk_token }}">
+    <fieldset class="bulk-controls">
+      <legend>Групповая операция</legend>
+      <label>Действие
+        <select name="action">
+          <option value="assign">назначить рейс</option>
+          <option value="arrived">прибытие на терминал</option>
+        </select>
+      </label>
+      <label>{{ msg.LABELS["time_msk"] }}
+        <input type="datetime-local" name="occurred_at" required>
+      </label>
+      <label>{{ msg.LABELS["trip"] }} (для рейса)
+        <input type="text" name="trip" placeholder="TR-204" class="mono">
+      </label>
+      <label>{{ msg.LABELS["terminal"] }} (для прибытия)
+        <input type="text" name="location" placeholder="Терминал Север">
+      </label>
+      <label>{{ msg.LABELS["load"] }}
+        <select name="load">
+          <option value="empty">{{ msg.LOAD_WORDS["empty"] }}</option>
+          <option value="laden">{{ msg.LOAD_WORDS["laden"] }}</option>
+        </select>
+      </label>
+      <label>{{ msg.LABELS["condition"] }}
+        <select name="condition">
+          <option value="ok">исправен</option>
+          <option value="damaged">повреждён</option>
+        </select>
+      </label>
+      <label>Причина (необязательно)
+        <input type="text" name="reason">
+      </label>
+      <button type="submit">Применить к выбранным</button>
+    </fieldset>
+  {% endif %}
   <div class="table-wrap board-wrap">
     <table class="board mobile-cards">
       <thead>
-        <tr><th>Номер</th><th>Тип</th><th>Статус</th><th>Терминал</th><th>Загрузка</th><th>Рейс</th></tr>
+        <tr>{% if user["role"] == "dispatcher" %}<th><span class="sr-only">Выбрать</span></th>{% endif %}<th>Номер</th><th>Тип</th><th>Статус</th><th>Терминал</th><th>Загрузка</th><th>Рейс</th></tr>
       </thead>
       <tbody>
         {% for c in containers %}
         <tr class="container-item">
+          {% if user["role"] == "dispatcher" %}
+          <td data-label="Выбрать"><input type="checkbox" name="number" value="{{ c["number"] }}" aria-label="Выбрать {{ c["number"] }}"></td>
+          {% endif %}
           <td data-label="Номер"><a class="mono number-link" href="/containers/{{ c["number"] }}{{ as_of_query }}">{{ c["number"] }}</a></td>
           <td data-label="Тип"{% if not c["type"] %} class="cell-empty"{% endif %}>{{ c["type"] or "—" }}</td>
           <td data-label="Статус">{{ status_truck(c["state"].status, "sm") }}{% if c["state"].rent_open and c["state"].tenant %}<br><span class="rent-badge">аренда: {{ c["state"].tenant }}</span>{% endif %}</td>
@@ -81,6 +129,9 @@
       </tbody>
     </table>
   </div>
+  {% if user["role"] == "dispatcher" %}
+  </form>
+  {% endif %}
   <nav class="pagination" aria-label="Страницы реестра">
     {% if page > 1 %}
     <a href="{{ page_urls['previous'] }}">Назад</a>
