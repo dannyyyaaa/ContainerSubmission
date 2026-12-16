@@ -93,7 +93,7 @@ def test_reference_8_1_1(tmp_path):
             assert reason.rsplit("!A", 1)[1].isdigit()
 
     # ожидаемая цифра видна на странице (CSQU3054384 → ожидается 3)
-    assert "<td>3</td>" in html
+    assert '<td data-label="Ожидаемая цифра">3</td>' in html
     assert "!A" in html  # координата дубля показана
 
 

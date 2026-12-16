@@ -60,14 +60,29 @@ def _document(row, kind: str) -> dict:
     }
 
 
-def list_documents(conn: sqlite3.Connection, container_id: int | None = None) -> list[dict]:
-    params: tuple = ()
-    charge_filter = ""
-    repair_filter = ""
+def list_documents(
+    conn: sqlite3.Connection,
+    container_id: int | None = None,
+    as_of: str | None = None,
+) -> list[dict]:
+    charge_conditions = []
+    repair_conditions = []
+    params_list: list = []
     if container_id is not None:
-        params = (container_id,)
-        charge_filter = "WHERE ct.id = ?"
-        repair_filter = "WHERE ct.id = ?"
+        charge_conditions.append("ct.id = ?")
+        repair_conditions.append("ct.id = ?")
+        params_list.append(container_id)
+    if as_of is not None:
+        charge_conditions.append("returned.occurred_at <= ?")
+        repair_conditions.append("finished.occurred_at <= ?")
+        params_list.append(as_of)
+    params = tuple(params_list)
+    charge_filter = (
+        "WHERE " + " AND ".join(charge_conditions) if charge_conditions else ""
+    )
+    repair_filter = (
+        "WHERE " + " AND ".join(repair_conditions) if repair_conditions else ""
+    )
     charges = conn.execute(
         "SELECT c.id AS source_id, c.amount_kop, ct.number AS container,"
         " json_extract(issue.payload_json, '$.tenant') AS counterparty,"

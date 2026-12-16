@@ -6,5 +6,6 @@ openpyxl
 defusedxml
 pillow
 httpx
+httpx2
 pytest
 tzdata

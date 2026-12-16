@@ -9,52 +9,6 @@
 <p class="error" role="alert">{{ error }}</p>
 {% endfor %}
 <p class="state-slice">Состояние на {{ at_msk }}</p>
-<section class="stats" aria-label="Показатели парка">
-  <a class="stat stat-accent{% if not status and not trip %} active{% endif %}" href="{{ root_url }}">
-    <span class="stat-label">Всего в парке</span>
-    <span class="stat-value" data-stat="total">{{ stats["total"] }}</span>
-  </a>
-  <a class="stat stat-info{% if status == 'in_use' %} active{% endif %}" href="{{ status_urls['in_use'] }}">
-    <span class="stat-label">В работе</span>
-    <span class="stat-value" data-stat="in_use">{{ stats["in_use"] }}</span>
-    {{ status_truck("in_use", "sm") }}
-  </a>
-  <a class="stat stat-ok{% if status == 'idle' %} active{% endif %}" href="{{ status_urls['idle'] }}">
-    <span class="stat-label">Простаивают</span>
-    <span class="stat-value" data-stat="idle">{{ stats["idle"] }}</span>
-    {{ status_truck("idle", "sm") }}
-  </a>
-  <a class="stat stat-warn{% if status == 'repair' %} active{% endif %}" href="{{ status_urls['repair'] }}">
-    <span class="stat-label">В ремонте</span>
-    <span class="stat-value" data-stat="repair">{{ stats["repair"] }}</span>
-    {{ status_truck("repair", "sm") }}
-  </a>
-  <a class="stat stat-danger{% if status == 'damaged' %} active{% endif %}" href="{{ status_urls['damaged'] }}">
-    <span class="stat-label">Повреждены</span>
-    <span class="stat-value" data-stat="damaged">{{ stats["damaged"] }}</span>
-    {{ status_truck("damaged", "sm") }}
-  </a>
-  <a class="stat stat-neutral{% if status == 'unknown' %} active{% endif %}" href="{{ status_urls['unknown'] }}">
-    <span class="stat-label">Нет данных</span>
-    <span class="stat-value" data-stat="unknown">{{ stats["unknown"] }}</span>
-    {{ status_truck("unknown", "sm") }}
-  </a>
-</section>
-{% include "_dashboard_analytics.html" %}
-{% if show_finance %}
-<section class="card finance-panel" id="finance">
-  <div class="panel-head">
-    <h2>Финансы за период</h2>
-    <a class="finance-more" href="{{ finance_url }}">Подробнее</a>
-  </div>
-  {% include "_finance_period.html" %}
-  {% include "_finance_metrics.html" %}
-  {% include "_finance_charts.html" %}
-  <p class="finance-separate-note">Затраты и начисления считаются отдельно, итог не выводится.</p>
-</section>
-{% else %}
-<p class="costs-hidden finance-restricted">Финансы доступны менеджеру и бухгалтеру</p>
-{% endif %}
 <div class="chips status-tabs" aria-label="Быстрые фильтры">
   <a class="chip-filter{% if not status and not trip %} active{% endif %}" href="{{ root_url }}">Все <span class="filter-count">{{ stats["total"] }}</span></a>
   <a class="chip-filter{% if status == 'in_use' %} active{% endif %}" href="{{ status_urls['in_use'] }}">В работе <span class="filter-count">{{ stats["in_use"] }}</span></a>
@@ -67,7 +21,10 @@
 <section class="card board-panel" id="containers">
   <div class="panel-head">
     <div><h2>Контейнеры</h2><p>Реестр с актуальным состоянием из истории событий.</p></div>
-    {% if containers %}<p class="result-count">Найдено: {{ total }}. Страница {{ page }}.</p>{% endif %}
+    <div class="panel-actions">
+      {% if containers %}<p class="result-count">Найдено: {{ total }}. Страница {{ page }}.</p>{% endif %}
+      <p class="export-links">Экспорт: <a href="{{ registry_export_urls['csv'] }}">CSV</a> · <a href="{{ registry_export_urls['xlsx'] }}">XLSX</a></p>
+    </div>
   </div>
   <form action="/" method="get" class="filter-form board-filters">
     {% if as_of %}<input type="hidden" name="as_of" value="{{ as_of }}">{% endif %}
@@ -105,19 +62,19 @@
   </form>
   {% if containers %}
   <div class="table-wrap board-wrap">
-    <table class="board">
+    <table class="board mobile-cards">
       <thead>
         <tr><th>Номер</th><th>Тип</th><th>Статус</th><th>Терминал</th><th>Загрузка</th><th>Рейс</th></tr>
       </thead>
       <tbody>
         {% for c in containers %}
         <tr class="container-item">
-          <td><a class="mono number-link" href="/containers/{{ c["number"] }}{{ as_of_query }}">{{ c["number"] }}</a></td>
-          <td>{{ c["type"] or "—" }}</td>
-          <td>{{ status_truck(c["state"].status, "sm") }}</td>
-          <td>{{ c["state"].location or "—" }}</td>
-          <td>{{ load_ru[c["state"].load] if c["state"].load else "—" }}</td>
-          <td class="mono">{{ c["state"].trip or "—" }}</td>
+          <td data-label="Номер"><a class="mono number-link" href="/containers/{{ c["number"] }}{{ as_of_query }}">{{ c["number"] }}</a></td>
+          <td data-label="Тип">{{ c["type"] or "—" }}</td>
+          <td data-label="Статус">{{ status_truck(c["state"].status, "sm") }}</td>
+          <td data-label="Терминал">{{ c["state"].location or "—" }}</td>
+          <td data-label="Загрузка">{{ load_ru[c["state"].load] if c["state"].load else "—" }}</td>
+          <td data-label="Рейс" class="mono">{{ c["state"].trip or "—" }}</td>
         </tr>
         {% endfor %}
       </tbody>
@@ -125,15 +82,56 @@
   </div>
   <nav class="pagination" aria-label="Страницы реестра">
     {% if page > 1 %}
-    <a href="/?q={{ q }}&location={{ location }}&status={{ status }}&load={{ load }}&trip={{ trip }}{{ query_suffix }}&page={{ page - 1 }}">Назад</a>
+    <a href="{{ page_urls['previous'] }}">Назад</a>
     {% endif %}
     <span class="pagination-page">Страница {{ page }}</span>
     {% if has_next %}
-    <a href="/?q={{ q }}&location={{ location }}&status={{ status }}&load={{ load }}&trip={{ trip }}{{ query_suffix }}&page={{ page + 1 }}">Вперёд</a>
+    <a href="{{ page_urls['next'] }}">Вперёд</a>
     {% endif %}
   </nav>
+  {% elif has_filters %}
+  <div class="empty" role="status">
+    <p>По фильтрам ничего не найдено. Проверьте номер или сбросьте фильтры.</p>
+    <p><a class="button btn-secondary" href="/">Сбросить фильтры</a></p>
+  </div>
   {% else %}
-  <p class="empty" role="status">Пока нет ни одного контейнера. <a href="/import">Импортируйте реестр</a>, чтобы начать.</p>
+  <p class="empty" role="status">Пока нет ни одного контейнера.{% if user["role"] == "dispatcher" %} <a href="/import">Импортируйте реестр</a>, чтобы начать.{% else %} Диспетчер добавит реестр через импорт.{% endif %}</p>
   {% endif %}
 </section>
+<section class="stats" aria-label="Показатели парка">
+  <a class="stat stat-accent{% if not status and not trip %} active{% endif %}" href="{{ root_url }}">
+    <span class="stat-label">Всего в парке</span>
+    <span class="stat-value" data-stat="total">{{ stats["total"] }}</span>
+  </a>
+  <a class="stat stat-info{% if status == 'in_use' %} active{% endif %}" href="{{ status_urls['in_use'] }}">
+    <span class="stat-label">В работе</span><span class="stat-value" data-stat="in_use">{{ stats["in_use"] }}</span>{{ status_truck("in_use", "sm") }}
+  </a>
+  <a class="stat stat-ok{% if status == 'idle' %} active{% endif %}" href="{{ status_urls['idle'] }}">
+    <span class="stat-label">Простаивают</span><span class="stat-value" data-stat="idle">{{ stats["idle"] }}</span>{{ status_truck("idle", "sm") }}
+  </a>
+  <a class="stat stat-warn{% if status == 'repair' %} active{% endif %}" href="{{ status_urls['repair'] }}">
+    <span class="stat-label">В ремонте</span><span class="stat-value" data-stat="repair">{{ stats["repair"] }}</span>{{ status_truck("repair", "sm") }}
+  </a>
+  <a class="stat stat-danger{% if status == 'damaged' %} active{% endif %}" href="{{ status_urls['damaged'] }}">
+    <span class="stat-label">Повреждены</span><span class="stat-value" data-stat="damaged">{{ stats["damaged"] }}</span>{{ status_truck("damaged", "sm") }}
+  </a>
+  <a class="stat stat-neutral{% if status == 'unknown' %} active{% endif %}" href="{{ status_urls['unknown'] }}">
+    <span class="stat-label">Нет данных</span><span class="stat-value" data-stat="unknown">{{ stats["unknown"] }}</span>{{ status_truck("unknown", "sm") }}
+  </a>
+</section>
+{% include "_dashboard_analytics.html" %}
+{% if show_finance %}
+<section class="card finance-panel" id="finance">
+  <div class="panel-head">
+    <h2>Финансы за период</h2>
+    <a class="finance-more" href="{{ finance_url }}">Подробнее</a>
+  </div>
+  {% include "_finance_period.html" %}
+  {% include "_finance_metrics.html" %}
+  {% include "_finance_charts.html" %}
+  <p class="finance-separate-note">Затраты и начисления считаются отдельно, итог не выводится.</p>
+</section>
+{% else %}
+<p class="costs-hidden finance-restricted">Финансы доступны менеджеру и бухгалтеру</p>
+{% endif %}
 {% endblock %}

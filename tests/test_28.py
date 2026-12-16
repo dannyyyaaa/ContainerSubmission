@@ -215,7 +215,8 @@ def test_quick_periods_and_366_day_limit():
     assert "366 дней" in error
 
 
-def test_bottom_padding_clears_fixed_dock():
+def test_mobile_dock_does_not_cover_content():
     css = (ROOT / "app" / "static" / "style.css").read_text(encoding="utf-8")
     assert "padding-bottom: 160px" in css
-    assert "padding-bottom: 144px" in css
+    assert "padding-bottom: 24px" in css
+    assert "position: static" in css

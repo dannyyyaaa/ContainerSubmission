@@ -8,18 +8,34 @@
   {% if confirmed %}
   <p class="ok" role="status">Пакет подтверждён.{% if created is not none %} Создано карточек: {{ created }}.{% endif %}</p>
   {% elif profile == "book" %}
-  <p class="hint">Строк: {{ rows|length }}. Книга клиента даёт только кандидатов в реестр:
+  <p class="hint">Всего строк: {{ total_rows }}. Книга клиента даёт только кандидатов в реестр:
   события и начисления не создаются.</p>
   {% else %}
-  <p class="hint">Строк: {{ rows|length }}. Карточки будут созданы после подтверждения.
+  <p class="hint">Всего строк: {{ total_rows }}. Карточки будут созданы после подтверждения.
   {% if profile == "equipment" %}Из книги оборудования не создаются события и начисления.{% endif %}</p>
   <form action="/imports/{{ import_id }}/confirm" method="post">
     <input type="hidden" name="csrf" value="{{ csrf }}">
     <button type="submit">Подтвердить импорт</button>
   </form>
   {% endif %}
+  <form action="/imports/{{ import_id }}" method="get" class="filter-form import-filters">
+    <label for="import-q">Номер или лист
+      <input type="search" id="import-q" name="q" value="{{ q }}" placeholder="Номер, фрагмент или лист">
+    </label>
+    <label for="import-result">Результат
+      <select id="import-result" name="result">
+        <option value="">Все результаты</option>
+        {% for option in result_options %}
+        <option value="{{ option }}"{% if selected_result == option %} selected{% endif %}>{{ msg.IMPORT_RESULT_WORDS.get(option, option) }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <button type="submit">Показать строки</button>
+    <a class="button btn-secondary" href="/imports/{{ import_id }}">Сбросить</a>
+  </form>
+  <p class="result-count">Найдено строк: {{ filtered_total }} из {{ total_rows }}. Страница {{ page }}.</p>
   <div class="table-wrap board-wrap">
-    <table>
+    <table class="mobile-cards">
       <thead>
         <tr>
           <th>Лист</th><th>Строка</th><th>Ввод</th><th>Норма</th><th>Тип</th>
@@ -29,18 +45,24 @@
       <tbody>
         {% for r in rows %}
         <tr class="row-{{ r.result|lower }}">
-          <td>{{ r.sheet }}</td>
-          <td>{{ r.row_no }}</td>
-          <td class="mono">{{ r.raw }}</td>
-          <td class="mono">{{ r.normalized }}</td>
-          <td>{{ r.type }}</td>
-          <td>{{ r.result }}</td>
-          <td>{{ r.reason or "" }}</td>
-          <td>{{ r.expected_digit if r.expected_digit is not none else "" }}</td>
+          <td data-label="Лист">{{ r.sheet }}</td>
+          <td data-label="Строка">{{ r.row_no }}</td>
+          <td data-label="Ввод" class="mono">{{ r.raw }}</td>
+          <td data-label="Норма" class="mono">{{ r.normalized }}</td>
+          <td data-label="Тип">{{ r.type }}</td>
+          <td data-label="Результат">{{ msg.IMPORT_RESULT_WORDS.get(r.result, r.result) }} <small class="technical-code mono">{{ r.result }}</small></td>
+          <td data-label="Причина">{{ r.reason or "" }}</td>
+          <td data-label="Ожидаемая цифра">{{ r.expected_digit if r.expected_digit is not none else "" }}</td>
         </tr>
         {% endfor %}
       </tbody>
     </table>
   </div>
+  {% if not rows %}<p class="empty" role="status">Строки по выбранным фильтрам не найдены. Сбросьте фильтры или измените запрос.</p>{% endif %}
+  <nav class="pagination" aria-label="Страницы предпросмотра">
+    {% if has_previous %}<a href="{{ import_page_url(page - 1) }}">Назад</a>{% endif %}
+    <span class="pagination-page">Страница {{ page }}</span>
+    {% if has_next %}<a href="{{ import_page_url(page + 1) }}">Вперёд</a>{% endif %}
+  </nav>
 </section>
 {% endblock %}

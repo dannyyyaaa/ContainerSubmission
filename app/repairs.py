@@ -1,5 +1,4 @@
 """Ремонт из осмотра: старт и завершение со связями в repairs."""
-import json
 import sqlite3
 from decimal import Decimal, InvalidOperation
 
@@ -13,9 +12,9 @@ class RepairError(events.EventError):
 def parse_cost_kop(value: str) -> int:
     """Стоимость в рублях из строки через Decimal, максимум два знака, в копейки."""
     try:
-        cost = Decimal(value.strip())
+        cost = Decimal(value.strip().replace(",", "."))
     except (InvalidOperation, ValueError):
-        raise RepairError("стоимость: нужно число в рублях")
+        raise RepairError("стоимость: нужно число в рублях, например 3200.00")
     if not cost.is_finite():
         raise RepairError("стоимость: нужно конечное число в рублях")
     if cost < 0:
@@ -23,6 +22,8 @@ def parse_cost_kop(value: str) -> int:
     kop = cost * 100
     if kop != kop.to_integral_value():
         raise RepairError("стоимость: не больше двух знаков после запятой")
+    if kop > events.MAX_MONEY_KOP:
+        raise RepairError("стоимость: максимум 10 000 000 000,00 руб.")
     return int(kop)
 
 
@@ -56,6 +57,12 @@ def start_repair(
     request_key: str | None = None,
 ) -> events.Event:
     """REPAIR_STARTED и строка repairs в общей транзакции вызывающего."""
+    previous = events.replay(
+        conn, container_id, "REPAIR_STARTED", occurred_at,
+        {"contractor": contractor}, request_key,
+    )
+    if previous is not None:
+        return previous
     insp = latest_damaged_inspection(conn, container_id)
     if insp is None:
         raise RepairError("нет осмотра с дефектом: ремонт не из чего открыть")
@@ -98,26 +105,12 @@ def finish_repair(
     request_key: str | None = None,
 ) -> events.Event:
     """REPAIR_FINISHED и закрытие repairs в общей транзакции вызывающего."""
-    if request_key is not None:
-        prev = conn.execute(
-            "SELECT * FROM events WHERE request_key = ?", (request_key,)
-        ).fetchone()
-        if prev is not None:
-            linked = conn.execute(
-                "SELECT id FROM repairs WHERE finish_event_id = ?", (prev["id"],)
-            ).fetchone()
-            if linked is not None:
-                prev_payload = json.loads(prev["payload_json"])
-                if (
-                    prev["container_id"] == container_id
-                    and prev["kind"] == "REPAIR_FINISHED"
-                    and prev["occurred_at"] == occurred_at
-                    and prev_payload.get("cost_kop") == cost_kop
-                ):
-                    return events.Event.from_row(prev)
-                raise events.KeyConflictError(
-                    "ключ уже использован с другими параметрами завершения ремонта"
-                )
+    previous = events.replay(
+        conn, container_id, "REPAIR_FINISHED", occurred_at,
+        {"cost_kop": cost_kop}, request_key,
+    )
+    if previous is not None:
+        return previous
     repair = open_repair(conn, container_id)
     if repair is None:
         raise RepairError("нет открытого ремонта")

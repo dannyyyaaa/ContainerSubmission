@@ -31,6 +31,15 @@
   <p class="state-slice">Состояние на {{ at_msk }}</p>
   <p class="sr-only">Статус: {{ status_word }}. Терминал: {{ state.location or "—" }}. Загрузка: {{ load_word }}. Рейс: {{ state.trip or "—" }}. Арендатор: {{ state.tenant or "—" }}.</p>
 </section>
+<section class="card next-step" aria-labelledby="next-step-title">
+  <div>
+    <h2 id="next-step-title">Следующий шаг: {{ next_step.title }}</h2>
+    <p>{{ next_step.detail }}</p>
+  </div>
+  {% if next_step.action_url %}
+  <a class="button" href="{{ next_step.action_url }}">{{ next_step.action_label }}</a>
+  {% endif %}
+</section>
 <div class="container-layout">
   <section class="card history-panel">
     <h2>История</h2>
@@ -76,11 +85,11 @@
         <div><dt>Терминал</dt><dd>{{ state.location or "—" }}</dd></div>
         <div><dt>Загрузка</dt><dd>{{ load_word }}</dd></div>
         <div><dt>Рейс</dt><dd class="mono">{{ state.trip or "—" }}</dd></div>
-        <div><dt>Арендатор</dt><dd>{{ state.tenant or "—" }}</dd></div>
+        <div><dt>{% if state.rent_open %}Текущий арендатор{% else %}Последний арендатор{% endif %}</dt><dd>{{ state.tenant or "—" }}</dd></div>
       </dl>
     </section>
     {% if user["role"] == "dispatcher" %}
-    <section class="card">
+    <section class="card" id="events">
       <h2>События</h2>
       <p class="hint">{{ msg.HINTS["time_msk"] }}</p>
       <details class="event-actions">
@@ -111,6 +120,7 @@
           </label>
           <button type="submit" class="span-2">{{ msg.BUTTONS["arrived"] }}</button>
         </form>
+        {% if not state.trip %}
         <form action="/containers/{{ container["number"] }}/events" method="post" class="event-form">
           <h3 class="span-2">Назначение рейса</h3>
           {{ time_reason(keys["ASSIGNED"]) }}
@@ -118,12 +128,14 @@
           <label>{{ msg.LABELS["trip"] }} <input type="text" name="trip" required placeholder="TR-204" class="mono"></label>
           <button type="submit">{{ msg.BUTTONS["assigned"] }}</button>
         </form>
+        {% else %}
         <form action="/containers/{{ container["number"] }}/events" method="post" class="event-form">
           <h3 class="span-2">Снятие назначения</h3>
           {{ time_reason(keys["UNASSIGNED"]) }}
           <input type="hidden" name="kind" value="UNASSIGNED">
           <button type="submit">{{ msg.BUTTONS["unassigned"] }}</button>
         </form>
+        {% endif %}
         <form action="/containers/{{ container["number"] }}/events" method="post" class="event-form">
           <h3 class="span-2">Изменение загрузки</h3>
           {{ time_reason(keys["LOAD_SET"]) }}
@@ -137,11 +149,12 @@
     </section>
     {% endif %}
     {% if user["role"] == "manager" %}
-    <section class="card">
+    <section class="card" id="rent">
       <h2>Аренда</h2>
       <p class="hint">{{ msg.HINTS["time_msk"] }}</p>
       <details class="event-actions">
         <summary>Записать событие</summary>
+        {% if not state.rent_open and not state.damaged and not state.repair_open %}
         <form action="/containers/{{ container["number"] }}/rent" method="post" class="event-form">
           <h3 class="span-2">Выдача в аренду</h3>
           <input type="hidden" name="csrf" value="{{ csrf }}">
@@ -151,14 +164,18 @@
             <input type="datetime-local" name="occurred_at" required>
           </label>
           <label>{{ msg.LABELS["tenant"] }} <input type="text" name="tenant" required placeholder="ООО «Демо»"></label>
-          <label>{{ msg.LABELS["rate"] }} <input type="text" name="rate" required placeholder="1500.00"></label>
-          <label>{{ msg.LABELS["free_days"] }} <input type="number" name="free_days" min="0" step="1" value="0" required></label>
+          <label>{{ msg.LABELS["rate"] }}
+            <input type="text" name="rate" required placeholder="1500.00" inputmode="decimal" data-money aria-describedby="rate-hint">
+            <small class="hint" id="rate-hint">Например, 1500.00. Запятая автоматически заменяется точкой.</small>
+          </label>
+          <label>{{ msg.LABELS["free_days"] }} <input type="number" name="free_days" min="0" max="3650" step="1" value="0" required></label>
           <details class="reason">
             <summary>Добавить причину</summary>
             <label>Причина (необязательно) <input type="text" name="reason"></label>
           </details>
           <button type="submit" class="span-2">{{ msg.BUTTONS["issue"] }}</button>
         </form>
+        {% elif state.rent_open %}
         <form action="/containers/{{ container["number"] }}/rent" method="post" class="event-form">
           <h3 class="span-2">Возврат из аренды</h3>
           <input type="hidden" name="csrf" value="{{ csrf }}">
@@ -177,15 +194,19 @@
           </details>
           <button type="submit" class="span-2">{{ msg.BUTTONS["return"] }}</button>
         </form>
+        {% else %}
+        <p class="hint">Аренда сейчас недоступна: сотрудник терминала должен завершить осмотр и ремонт.</p>
+        {% endif %}
       </details>
     </section>
     {% endif %}
     {% if user["role"] == "terminal" %}
-    <section class="card">
+    <section class="card" id="repair">
       <h2>Ремонт</h2>
       <p class="hint">{{ msg.HINTS["time_msk"] }}</p>
       <details class="event-actions">
         <summary>Записать событие</summary>
+        {% if not state.repair_open and state.damaged and not state.rent_open and has_damage_inspection %}
         <form action="/containers/{{ container["number"] }}/repair" method="post" class="event-form">
           <h3 class="span-2">Начало ремонта</h3>
           <input type="hidden" name="csrf" value="{{ csrf }}">
@@ -201,6 +222,7 @@
           </details>
           <button type="submit" class="span-2">{{ msg.BUTTONS["repair_start"] }}</button>
         </form>
+        {% elif state.repair_open %}
         <form action="/containers/{{ container["number"] }}/repair" method="post" class="event-form">
           <h3 class="span-2">Завершение ремонта</h3>
           <input type="hidden" name="csrf" value="{{ csrf }}">
@@ -209,13 +231,22 @@
           <label>{{ msg.LABELS["time_msk"] }} (завершение)
             <input type="datetime-local" name="occurred_at" required>
           </label>
-          <label>{{ msg.LABELS["cost"] }} <input type="text" name="cost" required placeholder="3200.00"></label>
+          <label>{{ msg.LABELS["cost"] }}
+            <input type="text" name="cost" required placeholder="3200.00" inputmode="decimal" data-money aria-describedby="cost-hint">
+            <small class="hint" id="cost-hint">Например, 3200.00. Запятая автоматически заменяется точкой.</small>
+          </label>
           <details class="reason">
             <summary>Добавить причину</summary>
             <label>Причина (необязательно) <input type="text" name="reason"></label>
           </details>
           <button type="submit" class="span-2">{{ msg.BUTTONS["repair_finish"] }}</button>
         </form>
+        {% elif state.damaged and not has_damage_inspection %}
+        <p class="hint">Сначала проведите осмотр, опишите дефект и приложите фото.</p>
+        <p><a class="button" href="/containers/{{ container["number"] }}/inspection">Перейти к осмотру</a></p>
+        {% else %}
+        <p class="hint">Открытого ремонта и зафиксированного повреждения для нового ремонта нет.</p>
+        {% endif %}
       </details>
     </section>
     {% endif %}
@@ -240,27 +271,32 @@
       <p class="empty">Ремонтов пока нет.</p>
       {% endif %}
     </section>
-    {% if show_finance %}
+    {% if show_finance and container_documents %}
     <section class="card">
       <h2>Документы</h2>
-      {% if container_documents %}
       <ul class="inspection-list">
         {% for doc in container_documents %}
-        <li><a href="/documents">{{ doc.type_ru }}</a> <span class="mono">{{ doc.number or "ещё не создан" }}</span><br>
+        <li><a href="/documents/{{ doc.doc_key }}">{{ doc.type_ru }}</a> <span class="mono">{{ doc.number or "черновик" }}</span><br>
           <small>{{ doc.date_msk }} · <span class="chip edo-{{ doc.status }}">{{ doc.status_ru }}</span></small>
           {% if doc.last_error %}<br><small class="error-text">{{ doc.last_error }}</small>{% endif %}
         </li>
         {% endfor %}
       </ul>
-      {% else %}<p class="empty">Документов пока нет.</p>{% endif %}
+      <p><a href="/documents?container={{ container["number"] }}">Все документы контейнера в реестре</a></p>
     </section>
     {% endif %}
     <section class="card">
       <h2>Осмотр</h2>
-      {% if returned %}
-      <p><a class="button" href="/containers/{{ container["number"] }}/inspection">Перейти к осмотру</a></p>
+      {% if user["role"] in ("terminal", "dispatcher") %}
+        {% if inspection_available %}
+        <p><a class="button" href="/containers/{{ container["number"] }}/inspection">Перейти к осмотру</a></p>
+        {% else %}
+        <p class="hint">Осмотр станет доступен после возврата из аренды или фиксации повреждения.</p>
+        {% endif %}
+      {% elif inspection_available %}
+      <p class="hint">Осмотр выполняет сотрудник терминала. Диспетчер может просматривать записи и фото.</p>
       {% else %}
-      <p class="hint">Осмотр станет доступен после возврата из аренды.</p>
+      <p class="hint">Осмотр появится после возврата из аренды или фиксации повреждения.</p>
       {% endif %}
     </section>
     {% if charges and user["role"] in ("manager", "accountant") %}
@@ -280,7 +316,7 @@
         {% if inv %}
         <p class="invoice">
           Счёт: <span class="mono">{{ inv["number"] or "ещё не создан" }}</span>, статус:
-          <strong class="invoice-status">{{ inv["status"] }}</strong>
+          <strong class="invoice-status">{{ msg.INVOICE_WORDS.get(inv["status"], inv["status"]) }}</strong>
           {% if inv["last_error"] %}
           <span class="error">Ошибка обмена: {{ inv["last_error"] }}</span>
           {% endif %}

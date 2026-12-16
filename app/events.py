@@ -92,6 +92,9 @@ PAYLOAD_TYPES = {
 
 LOADS = ("empty", "laden")
 CONDITIONS = ("ok", "damaged")
+MAX_MONEY_KOP = 1_000_000_000_000
+MAX_FREE_DAYS = 3650
+MAX_SQLITE_INT = 9_223_372_036_854_775_807
 
 
 def _require_str(value: Any, field: str) -> str:
@@ -100,11 +103,15 @@ def _require_str(value: Any, field: str) -> str:
     return value.strip()
 
 
-def _require_int(value: Any, field: str, minimum: int = 0) -> int:
+def _require_int(
+    value: Any, field: str, minimum: int = 0, maximum: int | None = None
+) -> int:
     if isinstance(value, bool) or not isinstance(value, int):
         raise EventError(f"поле {field}: нужно целое число")
     if value < minimum:
         raise EventError(f"поле {field}: не меньше {minimum}")
+    if maximum is not None and value > maximum:
+        raise EventError(f"поле {field}: не больше {maximum}")
     return value
 
 
@@ -127,8 +134,12 @@ def build_payload(kind: str, data: dict) -> tuple:
         data["trip"] = _require_str(data.get("trip"), "trip")
     if kind == "ISSUED":
         data["tenant"] = _require_str(data.get("tenant"), "tenant")
-        data["rate_kop"] = _require_int(data.get("rate_kop"), "rate_kop")
-        data["free_days"] = _require_int(data.get("free_days"), "free_days")
+        data["rate_kop"] = _require_int(
+            data.get("rate_kop"), "rate_kop", maximum=MAX_MONEY_KOP
+        )
+        data["free_days"] = _require_int(
+            data.get("free_days"), "free_days", maximum=MAX_FREE_DAYS
+        )
     if kind == "INSPECTED":
         if not isinstance(data.get("damaged"), bool):
             raise EventError("damaged: нужен булево значение")
@@ -142,7 +153,9 @@ def build_payload(kind: str, data: dict) -> tuple:
     if kind == "REPAIR_STARTED":
         data["contractor"] = _require_str(data.get("contractor"), "contractor")
     if kind == "REPAIR_FINISHED":
-        data["cost_kop"] = _require_int(data.get("cost_kop"), "cost_kop")
+        data["cost_kop"] = _require_int(
+            data.get("cost_kop"), "cost_kop", maximum=MAX_MONEY_KOP
+        )
     try:
         payload = cls(**data)
     except TypeError as exc:
@@ -288,6 +301,54 @@ def reduce_history(event_list: list[Event]) -> list[tuple[Event, State, State]]:
     return result
 
 
+def _replay(
+    conn: sqlite3.Connection,
+    container_id: int,
+    kind: str,
+    occurred_at: str,
+    payload_json: str,
+    request_key: Optional[str],
+) -> Optional[Event]:
+    if request_key is None:
+        return None
+    prev = conn.execute(
+        "SELECT * FROM events WHERE request_key = ?", (request_key,)
+    ).fetchone()
+    if prev is None:
+        return None
+    if (
+        prev["container_id"] == container_id
+        and prev["kind"] == kind
+        and prev["occurred_at"] == occurred_at
+        and prev["payload_json"] == payload_json
+    ):
+        return Event.from_row(prev)
+    raise KeyConflictError("ключ уже использован с другим телом события")
+
+
+def replay(
+    conn: sqlite3.Connection,
+    container_id: int,
+    kind: str,
+    occurred_at: str,
+    payload_data: dict,
+    request_key: Optional[str],
+) -> Optional[Event]:
+    """Найти прежний результат до переходов, расчётов и побочных операций."""
+    if request_key is None:
+        return None
+    exists = conn.execute(
+        "SELECT 1 FROM events WHERE request_key = ?", (request_key,)
+    ).fetchone()
+    if exists is None:
+        return None
+    kind, payload = build_payload(kind, payload_data)
+    payload_json = json.dumps(asdict(payload), ensure_ascii=False, sort_keys=True)
+    return _replay(
+        conn, container_id, kind, occurred_at, payload_json, request_key
+    )
+
+
 def append(
     conn: sqlite3.Connection,
     container_id: int,
@@ -306,21 +367,11 @@ def append(
     if recorded_at is None:
         recorded_at = utc_now()
 
-    if request_key is not None:
-        prev = conn.execute(
-            "SELECT * FROM events WHERE request_key = ?", (request_key,)
-        ).fetchone()
-        if prev is not None:
-            if (
-                prev["container_id"] == container_id
-                and prev["kind"] == kind
-                and prev["occurred_at"] == occurred_at
-                and prev["payload_json"] == payload_json
-            ):
-                return Event.from_row(prev)
-            raise KeyConflictError(
-                "ключ уже использован с другим телом события"
-            )
+    previous = _replay(
+        conn, container_id, kind, occurred_at, payload_json, request_key
+    )
+    if previous is not None:
+        return previous
 
     last = conn.execute(
         "SELECT MAX(occurred_at) FROM events WHERE container_id = ?",

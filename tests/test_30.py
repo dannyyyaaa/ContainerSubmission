@@ -226,4 +226,5 @@ def test_empty_slice_has_clear_states(scenario):
     assert "Событий за последние 14 дней нет." in html
     assert "Контейнеров, требующих внимания, нет." in html
     assert "Событий в выбранном срезе пока нет." in html
-    assert "<script" not in html and "<animate" not in html
+    assert '<script src="/static/app.js" defer></script>' in html
+    assert html.count("<script") == 1 and "<animate" not in html

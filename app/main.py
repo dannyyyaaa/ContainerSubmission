@@ -7,13 +7,13 @@ from pathlib import Path
 from urllib.parse import quote, urlencode
 
 from fastapi import FastAPI, File, Form, Request, UploadFile
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 from . import (
-    auth, billing, db, diadoc, documents, events, exchange, finance, fresh, imports,
-    integrations, iso, messages, photos, repairs, summary,
+    auth, billing, db, diadoc, documents, events, exchange, exports, finance, fresh, imports,
+    integrations, iso, messages, photos, repairs, summary, workflow,
 )
 from .status_style import STATUS_STYLE, TRUCK_CAB, TRUCK_WINDOW
 
@@ -83,9 +83,9 @@ def resolve_as_of(value: str | None) -> tuple[str, str, str | None]:
 def parse_rate_kop(value: str) -> int:
     """Ставка в рублях из строки через Decimal, максимум два знака, в копейки."""
     try:
-        rate = Decimal(value.strip())
+        rate = Decimal(value.strip().replace(",", "."))
     except (InvalidOperation, ValueError):
-        raise events.EventError("ставка: нужно число в рублях")
+        raise events.EventError("ставка: нужно число в рублях, например 1500.00")
     if not rate.is_finite():
         raise events.EventError("ставка: нужно конечное число в рублях")
     if rate < 0:
@@ -93,6 +93,8 @@ def parse_rate_kop(value: str) -> int:
     kop = rate * 100
     if kop != kop.to_integral_value():
         raise events.EventError("ставка: не больше двух знаков после запятой")
+    if kop > events.MAX_MONEY_KOP:
+        raise events.EventError("ставка: максимум 10 000 000 000,00 руб.")
     return int(kop)
 
 
@@ -223,6 +225,21 @@ def create_app(config: dict | None = None) -> FastAPI:
             states[cid] = events.reduce(evs, as_of)
         return states
 
+    def global_attention_count(user):
+        conn = db.connect(cfg["db_path"])
+        try:
+            rows = conn.execute("SELECT id, number FROM containers").fetchall()
+            as_of = events.utc_now()
+            states = batch_states(conn, rows, as_of)
+            return len(summary.attention_items(
+                conn, rows, states, as_of,
+                include_invoice_errors=user["role"] == "accountant",
+            ))
+        finally:
+            conn.close()
+
+    templates.env.globals["attention_count_for"] = global_attention_count
+
     def page_query(as_of_value="", period=None):
         params = {}
         if as_of_value:
@@ -327,6 +344,32 @@ def create_app(config: dict | None = None) -> FastAPI:
         )
         current_query = page_query(as_of_param, period_for_links)
         query_suffix = f"&{current_query}" if current_query else ""
+
+        def registry_url(page_number=None, export_format=None):
+            params = {
+                "q": q or "", "location": location, "status": status,
+                "load": load, "trip": trip,
+            }
+            if as_of_param:
+                params["as_of"] = as_of_param
+            if period_for_links is not None:
+                params["period_from"] = period_for_links.start.isoformat()
+                params["period_to"] = period_for_links.end.isoformat()
+            if page_number is not None:
+                params["page"] = page_number
+            if export_format is not None:
+                params["format"] = export_format
+            path = "/export/registry" if export_format else "/"
+            query = urlencode({key: value for key, value in params.items() if value != ""})
+            return path + (f"?{query}" if query else "")
+
+        page_urls = {
+            "previous": registry_url(page - 1),
+            "next": registry_url(page + 1),
+        }
+        registry_export_urls = {
+            fmt: registry_url(export_format=fmt) for fmt in ("csv", "xlsx")
+        }
         root_url = f"/?{current_query}" if current_query else "/"
         finance_url = "/finance?" + page_query(as_of_param, period)
         status_urls = {
@@ -369,6 +412,10 @@ def create_app(config: dict | None = None) -> FastAPI:
                 "page": page,
                 "total": total,
                 "has_next": imports.PAGE_SIZE * page < total,
+                "page_urls": page_urls,
+                "registry_export_urls": registry_export_urls,
+                "has_filters": bool(q or location or status or load or trip),
+                "empty_park": stats["total"] == 0,
                 "as_of": as_of_param,
                 "as_of_query": as_of_query,
                 "at_msk": to_msk(as_of_utc),
@@ -395,6 +442,103 @@ def create_app(config: dict | None = None) -> FastAPI:
                 "show_finance": show_finance,
                 **finance,
             },
+        )
+
+    @app.get("/export/registry")
+    def export_registry(
+        request: Request,
+        q: str | None = None,
+        location: str = "",
+        status: str = "",
+        load: str = "",
+        trip: str = "",
+        as_of: str | None = None,
+        format: str = "csv",
+    ):
+        user = current_user(request)
+        if user is None:
+            return login_redirect()
+        if format not in ("csv", "xlsx"):
+            return HTMLResponse("Формат экспорта: csv или xlsx", status_code=400)
+        as_of_utc, _as_of_param, slice_error = resolve_as_of(as_of)
+        if slice_error:
+            return HTMLResponse(slice_error, status_code=400)
+        norm = iso.normalize(q) if q else ""
+        conn = db.connect(cfg["db_path"])
+        try:
+            where = "WHERE number LIKE ? ESCAPE '\\'" if norm else ""
+            pattern = norm.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+            rows = conn.execute(
+                f"SELECT id, number, type FROM containers {where} ORDER BY number",
+                (pattern,) if norm else (),
+            ).fetchall()
+            states = batch_states(conn, rows, as_of_utc)
+        finally:
+            conn.close()
+        items = []
+        needle = location.strip().lower()
+        for row in rows:
+            state = states[row["id"]]
+            if needle and needle not in (state.location or "").lower():
+                continue
+            if status and state.status != status:
+                continue
+            if load and state.load != load:
+                continue
+            if trip == "yes" and state.trip is None:
+                continue
+            if trip == "no" and state.trip is not None:
+                continue
+            items.append({
+                "number": row["number"], "type": row["type"], "state": state,
+                "status_ru": STATUS_RU[state.status],
+                "load_ru": LOAD_RU.get(state.load, ""),
+            })
+        content, media_type = exports.registry_export(items, format)
+        return Response(
+            content, media_type=media_type,
+            headers={"Content-Disposition": f'attachment; filename="containers.{format}"'},
+        )
+
+    @app.get("/export/summary")
+    def export_summary(
+        request: Request,
+        as_of: str | None = None,
+        period_from: str | None = None,
+        period_to: str | None = None,
+        format: str = "csv",
+    ):
+        user = current_user(request)
+        if user is None:
+            return login_redirect()
+        if format not in ("csv", "xlsx"):
+            return HTMLResponse("Формат экспорта: csv или xlsx", status_code=400)
+        as_of_utc, _as_of_param, slice_error = resolve_as_of(as_of)
+        today = events.parse_utc(events.utc_now()).astimezone(MSK).date()
+        period, period_error = summary.resolve_period(period_from, period_to, today)
+        if slice_error or period_error:
+            return HTMLResponse(slice_error or period_error, status_code=400)
+        show_finance = user["role"] in ("manager", "accountant")
+        conn = db.connect(cfg["db_path"])
+        try:
+            groups = summary.fleet_groups(conn, as_of_utc)
+            report = finance_context(conn, period, as_of_utc, show_finance)
+        finally:
+            conn.close()
+        costs = [
+            {
+                "number": row["number"], "event_id": row["event_id"],
+                "at_msk": to_msk(row["occurred_at"]),
+                "cost_rub": billing.format_rub(row["cost_kop"]),
+            }
+            for row in report["cost_rows"]
+        ] if show_finance else []
+        content, media_type = exports.summary_export(
+            groups, summary.GROUP_RU, costs, show_finance, format
+        )
+        return Response(
+            content, media_type=media_type,
+            headers={"Content-Disposition": f'attachment; filename="summary.{format}"'},
         )
 
     @app.get("/summary", response_class=HTMLResponse)
@@ -441,6 +585,11 @@ def create_app(config: dict | None = None) -> FastAPI:
         current_query = page_query(as_of_param, period_for_links)
         query_suffix = f"&{current_query}" if current_query else ""
         finance_url = "/finance?" + page_query(as_of_param, period)
+        summary_export_urls = {
+            fmt: "/export/summary?" + page_query(as_of_param, period)
+            + "&format=" + fmt
+            for fmt in ("csv", "xlsx")
+        }
         quick = [
             {
                 **item,
@@ -486,6 +635,7 @@ def create_app(config: dict | None = None) -> FastAPI:
                 ),
                 "query_suffix": query_suffix,
                 "finance_url": finance_url,
+                "summary_export_urls": summary_export_urls,
                 **finance,
             },
         )
@@ -569,8 +719,11 @@ def create_app(config: dict | None = None) -> FastAPI:
                 " WHERE e.container_id = ? ORDER BY e.occurred_at, e.id",
                 (container["id"],),
             ).fetchall()
-            charge_rows = billing.charges_for(conn, container["id"])
-            repair_rows = repairs.repairs_for(conn, container["id"])
+            charge_rows = billing.charges_for(conn, container["id"], as_of_utc)
+            repair_rows = [
+                row for row in repairs.repairs_for(conn, container["id"])
+                if row["started_at"] <= as_of_utc
+            ]
             invoice_rows = {
                 r["charge_id"]: r
                 for r in conn.execute(
@@ -581,17 +734,23 @@ def create_app(config: dict | None = None) -> FastAPI:
                 ).fetchall()
             }
             document_rows = (
-                documents.list_documents(conn, container["id"])
+                documents.list_documents(conn, container["id"], as_of_utc)
                 if user["role"] in ("manager", "accountant") else []
             )
         finally:
             conn.close()
         evts = [events.Event.from_row(r) for r in ev_rows]
         state = events.reduce(evts, as_of_utc)
+        has_damage_inspection = any(
+            ev.kind == "INSPECTED" and ev.payload.get("damaged")
+            and ev.occurred_at <= as_of_utc
+            for ev in evts
+        )
         show_finance = user["role"] in ("manager", "accountant")
         returned = not state.rent_open and any(
             e.kind == "RETURNED" and e.occurred_at <= as_of_utc for e in evts
         )
+        inspection_available = returned or state.damaged or state.repair_open
         history = [
             {
                 "id": ev.id,
@@ -625,9 +784,16 @@ def create_app(config: dict | None = None) -> FastAPI:
             {
                 "contractor": r["contractor"],
                 "started_at": to_msk(r["started_at"]),
-                "finished_at": to_msk(r["finished_at"]) if r["finished_at"] else None,
+                "finished_at": (
+                    to_msk(r["finished_at"])
+                    if r["finished_at"] and r["finished_at"] <= as_of_utc
+                    else None
+                ),
                 "cost": billing.format_rub(r["cost_kop"])
-                if r["cost_kop"] is not None
+                if (
+                    r["finished_at"] and r["finished_at"] <= as_of_utc
+                    and r["cost_kop"] is not None
+                )
                 else None,
             }
             for r in repair_rows
@@ -658,6 +824,8 @@ def create_app(config: dict | None = None) -> FastAPI:
                 "kinds": DISPATCHER_KINDS,
                 "keys": {kind: secrets.token_urlsafe(16) for kind in DISPATCHER_KINDS},
                 "returned": returned,
+                "inspection_available": inspection_available,
+                "has_damage_inspection": has_damage_inspection,
                 "rent_keys": {
                     action: secrets.token_urlsafe(16)
                     for action in ("issue", "return")
@@ -668,6 +836,10 @@ def create_app(config: dict | None = None) -> FastAPI:
                     for item in document_rows
                 ],
                 "show_finance": show_finance,
+                "next_step": workflow.next_step(
+                    state, user["role"], has_damage_inspection,
+                    container["number"], len(document_rows),
+                ),
                 "repair_keys": {
                     action: secrets.token_urlsafe(16)
                     for action in ("start", "finish")
@@ -741,7 +913,7 @@ def create_app(config: dict | None = None) -> FastAPI:
 
     @app.get("/documents", response_class=HTMLResponse)
     def documents_page(
-        request: Request, type: str = "", status: str = "",
+        request: Request, type: str = "", status: str = "", container: str = "",
         ok: str | None = None, error: str | None = None,
     ):
         user = current_user(request)
@@ -759,11 +931,13 @@ def create_app(config: dict | None = None) -> FastAPI:
             for item in rows
             if (not type or item["kind"] == type)
             and (not status or item["status"] == status)
+            and (not container or item["container"] == iso.normalize(container))
         ]
         def filter_url(kind=None, exchange_status=None):
             params = {
                 "type": type if kind is None else kind,
                 "status": status if exchange_status is None else exchange_status,
+                "container": container,
             }
             query = urlencode({key: value for key, value in params.items() if value})
             return "/documents" + (f"?{query}" if query else "")
@@ -777,11 +951,68 @@ def create_app(config: dict | None = None) -> FastAPI:
                 "documents": items,
                 "selected_type": type,
                 "selected_status": status,
+                "selected_container": iso.normalize(container) if container else "",
                 "filter_url": filter_url,
                 "type_ru": documents.TYPE_RU,
                 "status_ru": documents.STATUS_RU,
                 "ok": ok,
                 "error": error,
+            },
+        )
+
+    @app.get("/documents/{doc_key}", response_class=HTMLResponse)
+    def document_view(request: Request, doc_key: str):
+        user = current_user(request)
+        if user is None:
+            return login_redirect()
+        if require_role(user, "manager", "accountant"):
+            return HTMLResponse("Доступно менеджеру и бухгалтеру", status_code=403)
+        conn = db.connect(cfg["db_path"])
+        try:
+            item = documents.get_document(conn, doc_key)
+            if item is None:
+                return HTMLResponse("Документ не найден", status_code=404)
+            details = []
+            if item["kind"] in ("invoice", "rent_act"):
+                row = conn.execute(
+                    "SELECT c.total_days, c.free_used, c.paid_days, c.rate_kop,"
+                    " issue.occurred_at AS issued_at, returned.occurred_at AS returned_at"
+                    " FROM charges c JOIN events issue ON issue.id = c.issue_event_id"
+                    " JOIN events returned ON returned.id = c.return_event_id"
+                    " WHERE c.id = ?",
+                    (item["source_id"],),
+                ).fetchone()
+                details = [
+                    ("Выдан", to_msk(row["issued_at"])),
+                    ("Возвращён", to_msk(row["returned_at"])),
+                    ("Дней всего", row["total_days"]),
+                    ("Льготных дней", row["free_used"]),
+                    ("Платных дней", row["paid_days"]),
+                    ("Ставка, руб./сутки", billing.format_rub(row["rate_kop"])),
+                ]
+            else:
+                row = conn.execute(
+                    "SELECT started.occurred_at AS started_at,"
+                    " finished.occurred_at AS finished_at, i.description"
+                    " FROM repairs r JOIN events started ON started.id = r.start_event_id"
+                    " JOIN events finished ON finished.id = r.finish_event_id"
+                    " JOIN inspections i ON i.id = r.inspection_id WHERE r.id = ?",
+                    (item["source_id"],),
+                ).fetchone()
+                details = [
+                    ("Ремонт начат", to_msk(row["started_at"])),
+                    ("Ремонт завершён", to_msk(row["finished_at"])),
+                    ("Описание работ", row["description"]),
+                ]
+        finally:
+            conn.close()
+        return templates.TemplateResponse(
+            request, "document.html",
+            {
+                "user": user, "csrf": user["csrf"], "msg": messages,
+                "doc": {**item, "date_msk": to_msk(item["date"])},
+                "details": details,
+                "back_url": "/documents?" + urlencode({"container": item["container"]}),
             },
         )
 
@@ -992,6 +1223,10 @@ def create_app(config: dict | None = None) -> FastAPI:
                 kind = "ISSUED"
                 try:
                     free_days = int(str(form.get("free_days", "")))
+                    if free_days > events.MAX_FREE_DAYS:
+                        raise events.EventError(
+                            "бесплатные дни: не больше 3650"
+                        )
                 except ValueError:
                     raise events.EventError("бесплатные дни: нужно целое число")
                 data = {
@@ -1034,7 +1269,9 @@ def create_app(config: dict | None = None) -> FastAPI:
                         reason=reason,
                         request_key=request_key,
                     )
-                    if kind == "RETURNED":
+                    if kind == "RETURNED" and billing.charge_for_return(
+                        conn, saved.id
+                    ) is None:
                         issue_event = billing.latest_issue(conn, container["id"])
                         billing.record_charge(conn, issue_event, saved)
             except events.KeyConflictError:
@@ -1224,6 +1461,40 @@ def create_app(config: dict | None = None) -> FastAPI:
             )
         description = str(form.get("description", "")).strip()
         damaged = str(form.get("damaged", "")) in ("on", "true", "1")
+        reason = str(form.get("reason", "")).strip() or None
+        request_key = str(form.get("request_key", "")).strip() or None
+        if request_key:
+            conn = db.connect(cfg["db_path"])
+            try:
+                container = conn.execute(
+                    "SELECT id FROM containers WHERE number = ?",
+                    (iso.normalize(number),),
+                ).fetchone()
+                if container is None:
+                    return HTMLResponse("Контейнер не найден", status_code=404)
+                try:
+                    with db.operation(conn):
+                        previous = events.replay(
+                            conn, container["id"], "INSPECTED", occurred_at,
+                            {"description": description, "damaged": damaged},
+                            request_key,
+                        )
+                except events.KeyConflictError:
+                    return HTMLResponse(
+                        messages.refusal_page(
+                            messages.refusal_duplicate_key(iso.normalize(number))
+                        ),
+                        status_code=409,
+                    )
+                except events.EventError as exc:
+                    return render_inspection(request, user, number, error=str(exc))
+            finally:
+                conn.close()
+            if previous is not None:
+                return RedirectResponse(
+                    f"/containers/{iso.normalize(number)}?ok=INSPECTED",
+                    status_code=303,
+                )
         photo = form.get("photo")
         has_photo = hasattr(photo, "filename") and bool(photo.filename)
         if damaged and not description:
@@ -1248,8 +1519,6 @@ def create_app(config: dict | None = None) -> FastAPI:
                 )
             except photos.PhotoError as exc:
                 return render_inspection(request, user, number, error=str(exc))
-        reason = str(form.get("reason", "")).strip() or None
-        request_key = str(form.get("request_key", "")).strip() or None
         conn = db.connect(cfg["db_path"])
         try:
             container = conn.execute(
@@ -1293,7 +1562,12 @@ def create_app(config: dict | None = None) -> FastAPI:
                 )
             except events.EventError as exc:
                 photos.drop_photo(cfg["photos_dir"], stored_key)
-                return render_inspection(request, user, number, error=str(exc))
+                return render_inspection(
+                    request, user, number,
+                    error=messages.refusal_from_error(
+                        str(exc), number=iso.normalize(number)
+                    ).reason,
+                )
             except Exception:
                 photos.drop_photo(cfg["photos_dir"], stored_key)
                 raise
@@ -1485,7 +1759,10 @@ def create_app(config: dict | None = None) -> FastAPI:
         return RedirectResponse(f"/imports/{import_id}", status_code=303)
 
     @app.get("/imports/{import_id}", response_class=HTMLResponse)
-    def imports_show(request: Request, import_id: int, created: int | None = None):
+    def imports_show(
+        request: Request, import_id: int, created: int | None = None,
+        q: str = "", result: str = "", page: int = 1,
+    ):
         user = current_user(request)
         if user is None:
             return login_redirect()
@@ -1497,16 +1774,43 @@ def create_app(config: dict | None = None) -> FastAPI:
         conn = db.connect(cfg["db_path"])
         try:
             imp = conn.execute(
-                "SELECT state, profile FROM imports WHERE id = ?", (import_id,)
+                "SELECT state, profile, actor_id FROM imports WHERE id = ?", (import_id,)
             ).fetchone()
             if imp is None:
                 return HTMLResponse("Пакет не найден", status_code=404)
+            if imp["actor_id"] != user["id"]:
+                return HTMLResponse(
+                    "Пакет принадлежит другому пользователю", status_code=403
+                )
             shown = imports.read_rows(conn, import_id)
         finally:
             conn.close()
         for row in shown:
             if row["result"] == "CHECK_DIGIT":
                 row["reason"] = messages.check_digit_reason(row["expected_digit"])
+        total_rows = len(shown)
+        result_options = sorted({row["result"] for row in shown})
+        needle = q.strip().lower()
+        if needle:
+            shown = [
+                row for row in shown
+                if needle in " ".join(
+                    str(row[key] or "") for key in ("sheet", "raw", "normalized")
+                ).lower()
+            ]
+        if result:
+            shown = [row for row in shown if row["result"] == result]
+        page = max(page, 1)
+        filtered_total = len(shown)
+        start = imports.PAGE_SIZE * (page - 1)
+        page_rows = shown[start:start + imports.PAGE_SIZE]
+
+        def import_page_url(page_number):
+            params = {"q": q, "result": result, "page": page_number}
+            return f"/imports/{import_id}?" + urlencode(
+                {key: value for key, value in params.items() if value}
+            )
+
         return templates.TemplateResponse(
             request,
             "import_preview.html",
@@ -1515,10 +1819,19 @@ def create_app(config: dict | None = None) -> FastAPI:
                 "csrf": user["csrf"],
                 "import_id": import_id,
                 "msg": messages,
-                "rows": shown,
+                "rows": page_rows,
                 "profile": imp["profile"],
                 "confirmed": imp["state"] == "confirmed",
                 "created": created,
+                "q": q,
+                "selected_result": result,
+                "result_options": result_options,
+                "total_rows": total_rows,
+                "filtered_total": filtered_total,
+                "page": page,
+                "has_previous": page > 1,
+                "has_next": start + imports.PAGE_SIZE < filtered_total,
+                "import_page_url": import_page_url,
             },
         )
 

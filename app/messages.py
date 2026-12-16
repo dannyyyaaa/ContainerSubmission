@@ -10,6 +10,7 @@ HTML показывает только тексты этого модуля. К�
 import html
 import re
 from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 # --- Роли -----------------------------------------------------------------
@@ -80,21 +81,43 @@ EMPTY_STATES = {
 }
 
 OK_KIND_RU = {
-    "ARRIVED": "прибытие",
-    "ASSIGNED": "назначение рейса",
-    "UNASSIGNED": "снятие назначения",
-    "LOAD_SET": "изменение загрузки",
-    "ISSUED": "выдача в аренду",
-    "RETURNED": "возврат из аренды",
-    "INSPECTED": "осмотр",
-    "REPAIR": "ремонт",
+    "ARRIVED": "Прибытие",
+    "ASSIGNED": "Назначение рейса",
+    "UNASSIGNED": "Снятие назначения",
+    "LOAD_SET": "Изменение загрузки",
+    "ISSUED": "Выдача в аренду",
+    "RETURNED": "Возврат из аренды",
+    "INSPECTED": "Осмотр",
+    "REPAIR": "Ремонт",
+}
+
+INVOICE_WORDS = {
+    "pending": "Ожидает отправки",
+    "issued": "Выставлен",
+    "sent": "Отправлен",
+    "signed": "Подписан",
+    "paid": "Оплачен",
+    "rejected": "Отклонён",
+    "error": "Ошибка отправки",
+}
+
+IMPORT_RESULT_WORDS = {
+    "OK": "Готово к импорту",
+    "EMPTY": "Пустой номер",
+    "FORMAT": "Неверный формат",
+    "CATEGORY": "Неверная категория",
+    "CHECK_DIGIT": "Ошибка контрольной цифры",
+    "DUPLICATE": "Дубль",
+    "REVIEW": "Требует проверки",
+    "TYPE_CONFLICT": "Конфликт типов",
+    "SKIP": "Пропущено",
 }
 
 
 def ok_message(kind: str) -> str:
     """Сообщение об успешной записи события."""
-    label = OK_KIND_RU.get(kind, kind.lower())
-    return f"Событие {kind} записано — {label}."
+    label = OK_KIND_RU.get(kind, kind)
+    return f"Событие записано: {label}."
 
 
 # --- Отказы -----------------------------------------------------------------
@@ -110,7 +133,19 @@ class Refusal:
     action_label: Optional[str] = None
 
 
-_LATE_RE = re.compile(r"время (\S+) раньше последнего события (\S+)")
+_LATE_RE = re.compile(
+    r"время ([0-9T:-]+Z) раньше последнего события ([0-9T:-]+Z)"
+)
+
+
+def _msk(value: str) -> str:
+    moment = datetime.strptime(value, "%Y-%m-%dT%H:%M:%SZ").replace(
+        tzinfo=timezone.utc
+    )
+    return moment.astimezone(timezone(timedelta(hours=3))).strftime(
+        "%d.%m.%Y %H:%M"
+    )
+
 
 GENERIC_NEXT_STEP = "Исправьте данные и отправьте форму ещё раз."
 
@@ -129,8 +164,8 @@ def refusal_from_error(text: str, number: Optional[str] = None) -> Refusal:
         return Refusal(
             reason=(
                 "Нельзя записать событие задним числом — это поздний ввод: "
-                f"указанное время {late.group(1)} раньше последнего "
-                f"события {late.group(2)}."
+                f"указанное время {_msk(late.group(1))} (Москва) раньше последнего "
+                f"события {_msk(late.group(2))} (Москва)."
             ),
             next_step=(
                 "Укажите дату и время не раньше последнего события "

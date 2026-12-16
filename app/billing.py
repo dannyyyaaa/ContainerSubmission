@@ -24,12 +24,15 @@ def calc_v1(issue: events.Event, returned: events.Event) -> dict:
     rate_kop = issue.payload["rate_kop"]
     free_used = min(total_days, issue.payload["free_days"])
     paid_days = total_days - free_used
+    amount_kop = paid_days * rate_kop
+    if amount_kop > events.MAX_SQLITE_INT:
+        raise ChargeError("сумма начисления превышает допустимый предел")
     return {
         "total_days": total_days,
         "free_used": free_used,
         "paid_days": paid_days,
         "rate_kop": rate_kop,
-        "amount_kop": paid_days * rate_kop,
+        "amount_kop": amount_kop,
     }
 
 
@@ -74,11 +77,28 @@ def record_charge(
     ).fetchone()
 
 
-def charges_for(conn: sqlite3.Connection, container_id: int) -> list:
+def charge_for_return(
+    conn: sqlite3.Connection, return_event_id: int
+) -> sqlite3.Row | None:
     return conn.execute(
-        "SELECT c.* FROM charges c JOIN events e ON e.id = c.issue_event_id"
-        " WHERE e.container_id = ? ORDER BY c.id",
-        (container_id,),
+        "SELECT * FROM charges WHERE return_event_id = ?", (return_event_id,)
+    ).fetchone()
+
+
+def charges_for(
+    conn: sqlite3.Connection, container_id: int, as_of: str | None = None
+) -> list:
+    params: tuple = (container_id,)
+    slice_filter = ""
+    if as_of is not None:
+        slice_filter = " AND returned.occurred_at <= ?"
+        params = (container_id, as_of)
+    return conn.execute(
+        "SELECT c.* FROM charges c"
+        " JOIN events issue ON issue.id = c.issue_event_id"
+        " JOIN events returned ON returned.id = c.return_event_id"
+        " WHERE issue.container_id = ?" + slice_filter + " ORDER BY c.id",
+        params,
     ).fetchall()
 
 

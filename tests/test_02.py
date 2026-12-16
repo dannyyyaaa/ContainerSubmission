@@ -32,7 +32,8 @@ def test_no_external_resources(tmp_path):
     assert "http://" not in html
     assert "https://" not in html
     assert "/static/style.css" in html
-    assert "<script" not in html
+    assert '<script src="/static/app.js" defer></script>' in html
+    assert html.count("<script") == 1
 
 
 def test_health_still_works(tmp_path):

@@ -1,0 +1,35 @@
+{% extends "_base.html" %}
+{% set active_page = "documents" %}
+{% block title %}{{ doc.type_ru }} {{ doc.number or "черновик" }} — Где мой контейнер?{% endblock %}
+{% block page_title %}{{ doc.type_ru }}{% endblock %}
+{% block page_subtitle %}Документ сформирован из сохранённых событий и финансовых записей.{% endblock %}
+{% block content %}
+<div class="document-screen-actions">
+  <button type="button" data-print>Печать / сохранить в PDF</button>
+  <a class="button btn-secondary" href="{{ back_url }}">К документам контейнера</a>
+</div>
+<article class="document-paper">
+  <header class="document-paper-head">
+    <div><strong>Где мой контейнер?</strong><br><small>Локальное демо на синтетических данных</small></div>
+    <span>Демо-документ</span>
+  </header>
+  <h1>{{ doc.type_ru }}</h1>
+  <p class="document-number">Номер: <span class="mono">{{ doc.number or "появится после отправки" }}</span><br>Дата: {{ doc.date_msk }} (Москва)</p>
+  <dl class="document-facts">
+    <div><dt>Контейнер</dt><dd class="mono">{{ doc.container }}</dd></div>
+    <div><dt>Контрагент</dt><dd>{{ doc.counterparty }}</dd></div>
+    {% for label, value in details %}
+    <div><dt>{{ label }}</dt><dd>{{ value }}</dd></div>
+    {% endfor %}
+  </dl>
+  <table class="document-total">
+    <thead><tr><th>Основание</th><th>Сумма, руб.</th></tr></thead>
+    <tbody><tr><td>{{ doc.type_ru }} по контейнеру {{ doc.container }}</td><td class="rub">{{ doc.amount_rub }}</td></tr></tbody>
+  </table>
+  <p class="document-status">Статус обмена: {{ doc.status_ru }}.{% if doc.last_error %} {{ doc.last_error }}{% endif %}</p>
+  <footer class="document-signatures">
+    <p>Документ сформирован автоматически из неизменяемой истории событий.</p>
+    <div><span>Ответственный: __________________</span><span>Подпись: __________________</span></div>
+  </footer>
+</article>
+{% endblock %}

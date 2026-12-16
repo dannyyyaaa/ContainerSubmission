@@ -29,6 +29,8 @@ EVENT_RU = {
     "REPAIR_FINISHED": "Завершение ремонта",
 }
 MSK = timezone(timedelta(hours=3))
+RENT_ATTENTION_DAYS = 3
+REPAIR_ATTENTION_HOURS = 24
 RULES_TEXT = (
     "Группы по приоритету: в ремонте; в работе (рейс или открытая аренда); "
     "повреждён без работ; простой (известен терминал, исправен, нет рейса и "
@@ -192,19 +194,44 @@ def attention_items(
     as_of: str,
     include_invoice_errors: bool = False,
 ) -> list[dict]:
-    """Ссылки на карточки из того же среза состояний и ошибки счетов бухгалтера."""
+    """Повреждения сразу, аренда и ремонт — после явных порогов длительности."""
     items = []
+    ids = [row["id"] for row in rows]
+    starts = {}
+    if ids:
+        marks = ",".join("?" * len(ids))
+        event_rows = conn.execute(
+            "SELECT container_id, kind, occurred_at FROM events"
+            f" WHERE container_id IN ({marks}) AND kind IN ('ISSUED', 'REPAIR_STARTED')"
+            " AND occurred_at <= ? ORDER BY occurred_at, id",
+            (*ids, as_of),
+        ).fetchall()
+        for event in event_rows:
+            starts[(event["container_id"], event["kind"])] = event["occurred_at"]
+    moment = events.parse_utc(as_of)
     for row in rows:
         state = states[row["id"]]
         if state.damaged and not state.repair_open:
             items.append({"number": row["number"], "kind": "damaged",
                           "label": "Повреждён без ремонта"})
         if state.repair_open:
-            items.append({"number": row["number"], "kind": "repair",
-                          "label": "Открытый ремонт"})
+            started = starts.get((row["id"], "REPAIR_STARTED"))
+            if started is not None:
+                hours = int((moment - events.parse_utc(started)).total_seconds() // 3600)
+                if hours >= REPAIR_ATTENTION_HOURS:
+                    items.append({
+                        "number": row["number"], "kind": "repair",
+                        "label": f"Ремонт открыт {hours} ч., порог {REPAIR_ATTENTION_HOURS} ч.",
+                    })
         if state.rent_open:
-            items.append({"number": row["number"], "kind": "rent",
-                          "label": "Открытая аренда"})
+            started = starts.get((row["id"], "ISSUED"))
+            if started is not None:
+                days = (moment - events.parse_utc(started)).days
+                if days >= RENT_ATTENTION_DAYS:
+                    items.append({
+                        "number": row["number"], "kind": "rent",
+                        "label": f"Аренда открыта {days} дн., порог {RENT_ATTENTION_DAYS} дн.",
+                    })
     if include_invoice_errors:
         invoice_rows = conn.execute(
             "SELECT c.number FROM invoices i"

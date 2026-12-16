@@ -60,6 +60,7 @@
 
   <section class="card analytics-panel attention-panel" id="attention" aria-labelledby="attention-title">
     <div class="panel-head"><h2 id="attention-title">Требуют внимания <span class="panel-count">{{ attention_count }}</span></h2></div>
+    <p class="hint">Повреждения — сразу; открытая аренда — от 3 суток; открытый ремонт — от 24 часов.</p>
     {% if attention %}
     <ul class="attention-list">
       {% for item in attention %}

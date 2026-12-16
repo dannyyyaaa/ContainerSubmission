@@ -84,7 +84,7 @@ def test_four_dispatcher_events_accepted(tmp_path):
         assert response.status_code == 303
         assert f"ok={kind}" in response.headers["location"]
         card = client.get(response.headers["location"]).text
-        assert f"Событие {kind} записано" in card
+        assert "Событие записано:" in card
 
 
 def test_card_shows_trip_and_history(tmp_path):

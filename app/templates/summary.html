@@ -29,6 +29,7 @@
     {% endfor %}
   </div>
   <p class="period-label">Период по Москве: {{ period_start_msk }}–{{ period_end_msk }}, обе даты включительно.</p>
+  <p class="export-links">Экспорт с текущими параметрами: <a href="{{ summary_export_urls['csv'] }}">CSV</a> · <a href="{{ summary_export_urls['xlsx'] }}">XLSX</a></p>
 </section>
 <section class="card">
   <h2>Состояние на {{ at_msk }}</h2>
@@ -93,7 +94,7 @@
         {% for row in costs %}
         <tr class="cost-row">
           <td><a class="mono number-link" href="/containers/{{ row['number'] }}{{ as_of_query }}">{{ row["number"] }}</a></td>
-          <td class="event">событие №{{ row["event_id"] }}</td>
+          <td class="event"><a href="/containers/{{ row['number'] }}{{ as_of_query }}#event-{{ row['event_id'] }}">событие №{{ row["event_id"] }}</a></td>
           <td>{{ row["at_msk"] }}</td>
           <td class="rub">{{ row["cost_rub"] }}</td>
         </tr>

@@ -7,6 +7,7 @@
 {% if ok %}<p class="ok" role="status">{{ ok }}</p>{% endif %}
 {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
 <p class="diadoc-stub">Заглушка Контур.Диадок: демонстрационный обмен, не реальный сервис</p>
+{% if selected_container %}<p class="ok">Показаны документы контейнера <span class="mono">{{ selected_container }}</span>. <a href="/documents">Показать все</a></p>{% endif %}
 <p><a class="btn-secondary button" href="/integrations">Реестр интеграций</a></p>
 <section class="card">
   <h2>Тип документа</h2>
@@ -28,20 +29,20 @@
   <h2>Реестр документов</h2>
   {% if documents %}
   <div class="table-wrap documents-table-wrap">
-    <table class="documents-table">
+    <table class="documents-table mobile-cards">
       <thead><tr><th>Тип</th><th>Номер</th><th>Контейнер</th><th>Контрагент</th><th>Сумма, руб.</th><th>Дата</th><th>Статус обмена</th>{% if user["role"] == "accountant" %}<th>Действия</th>{% endif %}</tr></thead>
       <tbody>
       {% for doc in documents %}
         <tr>
-          <td>{{ doc.type_ru }}</td>
-          <td class="mono">{{ doc.number or "ещё не создан" }}</td>
-          <td><a class="mono number-link" href="/containers/{{ doc.container }}">{{ doc.container }}</a></td>
-          <td>{{ doc.counterparty }}</td>
-          <td class="rub">{{ doc.amount_rub }}</td>
-          <td>{{ doc.date_msk }}</td>
-          <td><span class="chip edo-{{ doc.status }}">{{ doc.status_ru }}</span>{% if doc.last_error %}<br><small class="error-text">{{ doc.last_error }}</small>{% endif %}</td>
+          <td data-label="Тип"><a href="/documents/{{ doc.doc_key }}">{{ doc.type_ru }}</a></td>
+          <td data-label="Номер" class="mono">{{ doc.number or "черновик" }}</td>
+          <td data-label="Контейнер"><a class="mono number-link" href="/containers/{{ doc.container }}">{{ doc.container }}</a></td>
+          <td data-label="Контрагент">{{ doc.counterparty }}</td>
+          <td data-label="Сумма, руб." class="rub">{{ doc.amount_rub }}</td>
+          <td data-label="Дата">{{ doc.date_msk }}</td>
+          <td data-label="Статус обмена"><span class="chip edo-{{ doc.status }}">{{ doc.status_ru }}</span>{% if doc.last_error %}<br><small class="error-text">{{ doc.last_error }}</small>{% endif %}</td>
           {% if user["role"] == "accountant" %}
-          <td class="document-actions">
+          <td class="document-actions" data-label="Действия">
             {% if doc.kind == "invoice" %}
             <form action="/charges/{{ doc.source_id }}/send" method="post" class="inline-form">
               <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="return_to" value="documents">

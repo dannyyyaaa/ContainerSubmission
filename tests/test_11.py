@@ -134,16 +134,17 @@ def test_issue_keeps_trip_and_terms(tmp_path):
     assert "ООО «Демо»" in row[0]
 
 
-def test_return_closes_rent_and_trip_shows_inspection(tmp_path):
+def test_return_closes_rent_and_trip_hands_off_inspection(tmp_path):
     _app, _pw, client, csrf = setup_assigned(tmp_path)
     assert issue(client, csrf).status_code == 303
     response = returned_ok(client, csrf)
     assert response.status_code == 303
     assert "ok=RETURNED" in response.headers["location"]
     card = client.get(response.headers["location"]).text
-    assert "Рейс: —" in card  # назначение закрыто
+    assert "Рейс: —" in card
     assert "простой" in card
-    assert f'href="/containers/{NUMBER}/inspection"' in card  # ссылка на осмотр
+    assert f'href="/containers/{NUMBER}/inspection"' not in card
+    assert "Осмотр выполняет сотрудник терминала" in card
 
 
 def test_second_issue_rejected(tmp_path):
