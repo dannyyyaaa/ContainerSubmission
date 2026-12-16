@@ -362,8 +362,9 @@ def create_app(config: dict | None = None) -> FastAPI:
             if event["number"] in visible_numbers
         ]
         total = len(items)
-        start = imports.PAGE_SIZE * (page - 1)
-        page_items = items[start : start + imports.PAGE_SIZE]
+        page_size = imports.page_size_for(request.headers.get("user-agent"))
+        start = page_size * (page - 1)
+        page_items = items[start : start + page_size]
         period_for_links = (
             period if (period_from or period_to) and not period_error else None
         )
@@ -437,7 +438,7 @@ def create_app(config: dict | None = None) -> FastAPI:
                 "load_ru": LOAD_RU,
                 "page": page,
                 "total": total,
-                "has_next": imports.PAGE_SIZE * page < total,
+                "has_next": page_size * page < total,
                 "page_urls": page_urls,
                 "registry_export_urls": registry_export_urls,
                 "has_filters": bool(
@@ -2090,8 +2091,9 @@ def create_app(config: dict | None = None) -> FastAPI:
             shown = [row for row in shown if row["result"] == result]
         page = max(page, 1)
         filtered_total = len(shown)
-        start = imports.PAGE_SIZE * (page - 1)
-        page_rows = shown[start:start + imports.PAGE_SIZE]
+        page_size = imports.page_size_for(request.headers.get("user-agent"))
+        start = page_size * (page - 1)
+        page_rows = shown[start:start + page_size]
 
         def import_page_url(page_number):
             params = {"q": q, "result": result, "page": page_number}
@@ -2118,7 +2120,7 @@ def create_app(config: dict | None = None) -> FastAPI:
                 "filtered_total": filtered_total,
                 "page": page,
                 "has_previous": page > 1,
-                "has_next": start + imports.PAGE_SIZE < filtered_total,
+                "has_next": start + page_size < filtered_total,
                 "import_page_url": import_page_url,
             },
         )
