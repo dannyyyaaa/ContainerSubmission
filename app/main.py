@@ -482,6 +482,24 @@ def create_app(config: dict | None = None) -> FastAPI:
             },
         )
 
+    @app.get("/search")
+    def global_search(request: Request, number: str = ""):
+        user = current_user(request)
+        if user is None:
+            return login_redirect()
+        norm = iso.normalize(number)
+        if norm:
+            conn = db.connect(cfg["db_path"])
+            try:
+                found = conn.execute(
+                    "SELECT 1 FROM containers WHERE number = ?", (norm,)
+                ).fetchone()
+            finally:
+                conn.close()
+            if found is not None:
+                return RedirectResponse(f"/containers/{norm}", status_code=303)
+        return RedirectResponse("/?" + urlencode({"q": number.strip()}), status_code=303)
+
     @app.get("/export/registry")
     def export_registry(
         request: Request,

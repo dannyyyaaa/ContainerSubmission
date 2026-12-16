@@ -26,6 +26,11 @@
       </span>
     </a>
     <div class="header-tools">
+      <form action="/search" method="get" class="header-search" role="search">
+        <label class="sr-only" for="header-search-number">Номер контейнера</label>
+        <input type="search" id="header-search-number" name="number" placeholder="Номер контейнера" class="mono">
+        <button type="submit" aria-label="Найти контейнер">Найти</button>
+      </form>
       {% set header_today = moscow_header_date() %}
       <span class="header-date"><span>Москва</span><time datetime="{{ header_today.iso }}">{{ header_today.label }}</time></span>
       {% set notifications = attention_count if attention_count is defined else attention_count_for(user) %}
