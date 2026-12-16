@@ -215,8 +215,23 @@ def test_quick_periods_and_366_day_limit():
     assert "366 дней" in error
 
 
-def test_mobile_dock_does_not_cover_content():
+def test_mobile_dock_stays_fixed_and_does_not_cover_content():
     css = (ROOT / "app" / "static" / "style.css").read_text(encoding="utf-8")
     assert "padding-bottom: 160px" in css
-    assert "padding-bottom: 24px" in css
-    assert "position: static" in css
+    mobile = css[css.rindex("@media (max-width: 640px)"):]
+    dock = re.search(r"\.dock-shell\s*\{([^}]+)\}", mobile)
+    assert dock, "в мобильной раскладке нет правила .dock-shell"
+    assert "position: fixed" in dock.group(1)
+    assert "bottom: 0" in dock.group(1)
+    page = re.search(r"\.app-page\s*\{([^}]+)\}", mobile)
+    assert page and "padding-bottom: 120px" in page.group(1)
+
+
+def test_mobile_cards_do_not_overflow_fixed_height_wrapper():
+    css = (ROOT / "app" / "static" / "style.css").read_text(encoding="utf-8")
+    block = re.search(
+        r"\.table-wrap:has\(\.mobile-cards\)\s*\{([^}]+)\}", css
+    )
+    assert block
+    assert "max-height: none" in block.group(1)
+    assert "overflow: visible" in block.group(1)

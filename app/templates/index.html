@@ -10,8 +10,9 @@
 {% endfor %}
 <p class="state-slice">Состояние на {{ at_msk }}</p>
 <div class="chips status-tabs" aria-label="Быстрые фильтры">
-  <a class="chip-filter{% if not status and not trip %} active{% endif %}" href="{{ root_url }}">Все <span class="filter-count">{{ stats["total"] }}</span></a>
+  <a class="chip-filter{% if not status and not trip and not rent %} active{% endif %}" href="{{ root_url }}">Все <span class="filter-count">{{ stats["total"] }}</span></a>
   <a class="chip-filter{% if status == 'in_use' %} active{% endif %}" href="{{ status_urls['in_use'] }}">В работе <span class="filter-count">{{ stats["in_use"] }}</span></a>
+  <a class="chip-filter{% if rent == 'yes' %} active{% endif %}" href="/?rent=yes{{ query_suffix }}">В аренде <span class="filter-count">{{ stats["rent"] }}</span></a>
   <a class="chip-filter{% if status == 'idle' %} active{% endif %}" href="{{ status_urls['idle'] }}">Простаивают <span class="filter-count">{{ stats["idle"] }}</span></a>
   <a class="chip-filter{% if status == 'repair' %} active{% endif %}" href="{{ status_urls['repair'] }}">В ремонте <span class="filter-count">{{ stats["repair"] }}</span></a>
   <a class="chip-filter{% if status == 'damaged' %} active{% endif %}" href="{{ status_urls['damaged'] }}">Повреждены <span class="filter-count">{{ stats["damaged"] }}</span></a>
@@ -70,11 +71,11 @@
         {% for c in containers %}
         <tr class="container-item">
           <td data-label="Номер"><a class="mono number-link" href="/containers/{{ c["number"] }}{{ as_of_query }}">{{ c["number"] }}</a></td>
-          <td data-label="Тип">{{ c["type"] or "—" }}</td>
-          <td data-label="Статус">{{ status_truck(c["state"].status, "sm") }}</td>
-          <td data-label="Терминал">{{ c["state"].location or "—" }}</td>
-          <td data-label="Загрузка">{{ load_ru[c["state"].load] if c["state"].load else "—" }}</td>
-          <td data-label="Рейс" class="mono">{{ c["state"].trip or "—" }}</td>
+          <td data-label="Тип"{% if not c["type"] %} class="cell-empty"{% endif %}>{{ c["type"] or "—" }}</td>
+          <td data-label="Статус">{{ status_truck(c["state"].status, "sm") }}{% if c["state"].rent_open and c["state"].tenant %}<br><span class="rent-badge">аренда: {{ c["state"].tenant }}</span>{% endif %}</td>
+          <td data-label="Терминал"{% if not c["state"].location %} class="cell-empty"{% endif %}>{{ c["state"].location or "—" }}</td>
+          <td data-label="Загрузка"{% if not c["state"].load %} class="cell-empty"{% endif %}>{{ load_ru[c["state"].load] if c["state"].load else "—" }}</td>
+          <td data-label="Рейс" class="mono{% if not c["state"].trip %} cell-empty{% endif %}">{{ c["state"].trip or "—" }}</td>
         </tr>
         {% endfor %}
       </tbody>

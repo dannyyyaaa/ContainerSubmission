@@ -64,6 +64,19 @@
       {% else %}
       <p class="empty">За выбранный период нет начислений.</p>
       {% endif %}
+      {% if open_rental_rows %}
+      <div class="open-rentals">
+        <h4 class="open-rentals-title">Аренда открыта — начисление идёт, оценка на дату среза</h4>
+        <ul class="open-rentals-list">
+          {% for row in open_rental_rows %}
+          <li>
+            <span>{{ row.tenant }} · <a class="mono number-link" href="/containers/{{ row.number }}{% if as_of %}?as_of={{ as_of }}{% endif %}">{{ row.number }}</a>, с {{ row.since }}, {{ row.total_days }} дн.</span>
+            <strong class="numeric open-rental-estimate">≈ {{ row.amount_rub }} руб.</strong>
+          </li>
+          {% endfor %}
+        </ul>
+      </div>
+      {% endif %}
     </section>
   </div>
 </div>

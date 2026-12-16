@@ -54,6 +54,12 @@ body {
   font-feature-settings: "cv01", "ss03";
 }
 
+#attention,
+#containers,
+#finance {
+  scroll-margin-top: 20px;
+}
+
 .app-page {
   padding-bottom: 160px;
 }
@@ -1611,6 +1617,51 @@ table.groups tbody td.numbers {
   border-radius: 6px;
 }
 
+.open-rentals {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--line);
+}
+
+.open-rentals-title {
+  margin: 0 0 8px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.open-rentals-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.open-rentals-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 14px;
+}
+
+.open-rentals-list .open-rental-estimate {
+  color: var(--accent-ink, #8a5a00);
+  white-space: nowrap;
+}
+
+.rent-badge {
+  display: inline-block;
+  margin-top: 4px;
+  padding: 2px 8px;
+  color: #8a5a00;
+  background: #fdf0d5;
+  border: 1px solid #ecd9a8;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
 .numeric,
 .finance-table td,
 .finance-table th {
@@ -2415,9 +2466,24 @@ details.reason[open] {
   }
 
   .table-wrap:has(.mobile-cards) {
+    max-height: none;
     overflow: visible;
     background: transparent;
     border: 0;
+  }
+
+  .pagination {
+    flex-wrap: wrap;
+  }
+
+  .pagination-page {
+    flex: 1;
+    text-align: center;
+  }
+
+  .status-truck {
+    max-width: 100%;
+    height: auto;
   }
 
   .mobile-cards,
@@ -2467,6 +2533,10 @@ details.reason[open] {
     font-weight: 600;
   }
 
+  .mobile-cards td.cell-empty {
+    display: none;
+  }
+
   .mobile-cards td:last-child {
     border-bottom: 0;
   }
@@ -2481,14 +2551,21 @@ details.reason[open] {
   }
 
   .app-page {
-    padding-bottom: 24px;
+    padding-bottom: 120px;
   }
 
   .dock-shell {
-    position: static;
-    width: calc(100% - 24px);
-    max-width: 520px;
-    margin: 0 auto 16px;
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    max-width: none;
+    margin: 0;
+    padding-bottom: calc(6px + env(safe-area-inset-bottom, 0px));
+    border-right: 0;
+    border-bottom: 0;
+    border-left: 0;
+    border-radius: 16px 16px 0 0;
     transform: none;
   }
 

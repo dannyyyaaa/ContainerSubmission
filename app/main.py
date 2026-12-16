@@ -267,6 +267,7 @@ def create_app(config: dict | None = None) -> FastAPI:
         status: str = "",
         load: str = "",
         trip: str = "",
+        rent: str = "",
         page: int = 1,
         as_of: str | None = None,
         period_from: str | None = None,
@@ -314,8 +315,11 @@ def create_app(config: dict | None = None) -> FastAPI:
         stats = {"total": len(park_rows)}
         for key in STATUS_RU:
             stats[key] = 0
+        stats["rent"] = 0
         for r in park_rows:
             stats[park_states[r["id"]].status] += 1
+            if park_states[r["id"]].rent_open:
+                stats["rent"] += 1
         items = []
         needle = location.strip().lower()
         for r in rows:
@@ -329,6 +333,8 @@ def create_app(config: dict | None = None) -> FastAPI:
             if trip == "yes" and st.trip is None:
                 continue
             if trip == "no" and st.trip is not None:
+                continue
+            if rent == "yes" and not st.rent_open:
                 continue
             items.append({"number": r["number"], "type": r["type"], "state": st})
         visible_numbers = {item["number"] for item in items}
@@ -348,7 +354,7 @@ def create_app(config: dict | None = None) -> FastAPI:
         def registry_url(page_number=None, export_format=None):
             params = {
                 "q": q or "", "location": location, "status": status,
-                "load": load, "trip": trip,
+                "load": load, "trip": trip, "rent": rent,
             }
             if as_of_param:
                 params["as_of"] = as_of_param
@@ -404,6 +410,7 @@ def create_app(config: dict | None = None) -> FastAPI:
                 "status": status,
                 "load": load,
                 "trip": trip,
+                "rent": rent,
                 "status_ru": STATUS_RU,
                 "status_words": messages.STATUS_WORDS,
                 "msg": messages,
@@ -414,7 +421,9 @@ def create_app(config: dict | None = None) -> FastAPI:
                 "has_next": imports.PAGE_SIZE * page < total,
                 "page_urls": page_urls,
                 "registry_export_urls": registry_export_urls,
-                "has_filters": bool(q or location or status or load or trip),
+                "has_filters": bool(
+                    q or location or status or load or trip or rent
+                ),
                 "empty_park": stats["total"] == 0,
                 "as_of": as_of_param,
                 "as_of_query": as_of_query,
@@ -452,6 +461,7 @@ def create_app(config: dict | None = None) -> FastAPI:
         status: str = "",
         load: str = "",
         trip: str = "",
+        rent: str = "",
         as_of: str | None = None,
         format: str = "csv",
     ):
@@ -488,6 +498,8 @@ def create_app(config: dict | None = None) -> FastAPI:
             if trip == "yes" and state.trip is None:
                 continue
             if trip == "no" and state.trip is not None:
+                continue
+            if rent == "yes" and not state.rent_open:
                 continue
             items.append({
                 "number": row["number"], "type": row["type"], "state": state,

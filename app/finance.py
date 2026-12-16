@@ -103,6 +103,45 @@ def _charge_rows(
     ]
 
 
+def _open_rental_rows(conn: sqlite3.Connection, as_of: str) -> list[dict]:
+    """Открытые аренды на срез с оценкой начисления по московским датам включительно."""
+    rows = conn.execute(
+        "SELECT c.number, issue.occurred_at,"
+        " json_extract(issue.payload_json, '$.tenant') AS tenant,"
+        " json_extract(issue.payload_json, '$.rate_kop') AS rate_kop,"
+        " json_extract(issue.payload_json, '$.free_days') AS free_days"
+        " FROM events issue"
+        " JOIN containers c ON c.id = issue.container_id"
+        " WHERE issue.kind = 'ISSUED' AND issue.occurred_at <= ?"
+        " AND NOT EXISTS ("
+        " SELECT 1 FROM events returned"
+        " WHERE returned.container_id = issue.container_id"
+        " AND returned.kind = 'RETURNED' AND returned.occurred_at <= ?"
+        " AND (returned.occurred_at > issue.occurred_at"
+        " OR (returned.occurred_at = issue.occurred_at"
+        " AND returned.id > issue.id)))"
+        " ORDER BY issue.occurred_at, issue.id",
+        (as_of, as_of),
+    ).fetchall()
+    as_of_day = events.parse_utc(as_of).astimezone(MSK).date()
+    result = []
+    for row in rows:
+        start = events.parse_utc(row["occurred_at"]).astimezone(MSK).date()
+        total_days = (as_of_day - start).days + 1
+        free_used = min(total_days, row["free_days"])
+        amount_kop = (total_days - free_used) * row["rate_kop"]
+        result.append(
+            {
+                "number": row["number"],
+                "tenant": row["tenant"] or "Не указан",
+                "since": start.strftime("%d.%m.%Y"),
+                "total_days": total_days,
+                "amount_rub": billing.format_rub(amount_kop),
+            }
+        )
+    return result
+
+
 def _open_counts(conn: sqlite3.Connection, as_of: str) -> tuple[int, int]:
     repairs = conn.execute(
         "SELECT COUNT(*) FROM repairs r"
@@ -282,4 +321,5 @@ def build_report(
         "bar_chart": _bar_chart(repair_rows, charge_rows, period),
         "contractor_rows": _contractor_rows(repair_rows, repair_total),
         "tenant_rows": _tenant_rows(charge_rows),
+        "open_rental_rows": _open_rental_rows(conn, as_of),
     }
