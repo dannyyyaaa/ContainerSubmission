@@ -240,6 +240,22 @@ def create_app(config: dict | None = None) -> FastAPI:
 
     templates.env.globals["attention_count_for"] = global_attention_count
 
+    def global_unbilled_count(user):
+        """Начисления без записи в invoices — счётчик в шапке для бухгалтера."""
+        if user["role"] != "accountant":
+            return 0
+        conn = db.connect(cfg["db_path"])
+        try:
+            return conn.execute(
+                "SELECT COUNT(*) FROM charges c"
+                " LEFT JOIN invoices i ON i.charge_id = c.id"
+                " WHERE i.id IS NULL"
+            ).fetchone()[0]
+        finally:
+            conn.close()
+
+    templates.env.globals["unbilled_charges_for"] = global_unbilled_count
+
     def page_query(as_of_value="", period=None):
         params = {}
         if as_of_value:

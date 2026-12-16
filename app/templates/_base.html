@@ -33,6 +33,13 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 8h18c0-1-3-1-3-8M10 21h4"/></svg>
         <span class="notification-count" aria-hidden="true">{{ notifications }}</span>
       </a>
+      {% if user["role"] == "accountant" %}
+      {% set unbilled = unbilled_count if unbilled_count is defined else unbilled_charges_for(user) %}
+      <a class="icon-button unbilled-link" href="/documents?status=" title="Начисления без счёта" aria-label="Начисления без счёта: {{ unbilled }}">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2h8l4 4v16H6zM14 2v5h5M9 12h6M9 16h6"/></svg>
+        <span class="notification-count" aria-hidden="true">{{ unbilled }}</span>
+      </a>
+      {% endif %}
       <span class="role-avatar" title="{{ msg.ROLE_RU[user['role']] }}" aria-label="Роль: {{ msg.ROLE_RU[user['role']] }}">{{ msg.ROLE_RU[user["role"]][0] | upper }}</span>
       <span class="user-chip"><strong>{{ msg.ROLE_RU[user["role"]] }}</strong><span>{{ user["login"] }}</span></span>
       <form action="/logout" method="post" class="appbar-user">
