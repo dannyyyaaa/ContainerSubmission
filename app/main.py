@@ -732,6 +732,9 @@ def create_app(config: dict | None = None) -> FastAPI:
                 (container["id"],),
             ).fetchall()
             charge_rows = billing.charges_for(conn, container["id"], as_of_utc)
+            rent_forecast = billing.open_rent_forecast(
+                conn, container["id"], as_of_utc
+            )
             repair_rows = [
                 row for row in repairs.repairs_for(conn, container["id"])
                 if row["started_at"] <= as_of_utc
@@ -827,6 +830,7 @@ def create_app(config: dict | None = None) -> FastAPI:
                 "load_ru": LOAD_RU.get(state.load, state.load or "—"),
                 "history": history,
                 "charges": charges,
+                "rent_forecast": rent_forecast if show_finance else None,
                 "error": error,
                 "ok": (
                     messages.ok_message(ok)
@@ -1231,6 +1235,7 @@ def create_app(config: dict | None = None) -> FastAPI:
                 ),
             )
         try:
+            expected_date = ""
             if action == "issue":
                 kind = "ISSUED"
                 try:
@@ -1241,6 +1246,16 @@ def create_app(config: dict | None = None) -> FastAPI:
                         )
                 except ValueError:
                     raise events.EventError("бесплатные дни: нужно целое число")
+                expected_date = str(form.get("expected_date", "")).strip()
+                if expected_date:
+                    try:
+                        parsed = datetime.strptime(expected_date, "%Y-%m-%d").date()
+                        if parsed.isoformat() != expected_date:
+                            raise ValueError
+                    except ValueError:
+                        raise events.EventError(
+                            "ожидаемая дата возврата: формат ГГГГ-ММ-ДД"
+                        )
                 data = {
                     "tenant": str(form.get("tenant", "")),
                     "rate_kop": parse_rate_kop(str(form.get("rate", ""))),
@@ -1281,6 +1296,8 @@ def create_app(config: dict | None = None) -> FastAPI:
                         reason=reason,
                         request_key=request_key,
                     )
+                    if kind == "ISSUED" and expected_date:
+                        billing.save_expectation(conn, saved.id, expected_date)
                     if kind == "RETURNED" and billing.charge_for_return(
                         conn, saved.id
                     ) is None:

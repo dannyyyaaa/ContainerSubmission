@@ -169,6 +169,7 @@
             <small class="hint" id="rate-hint">Например, 1500.00. Запятая автоматически заменяется точкой.</small>
           </label>
           <label>{{ msg.LABELS["free_days"] }} <input type="number" name="free_days" min="0" max="3650" step="1" value="0" required></label>
+          <label>Ожидаемая дата возврата (необязательно) <input type="date" name="expected_date"></label>
           <details class="reason">
             <summary>Добавить причину</summary>
             <label>Причина (необязательно) <input type="text" name="reason"></label>
@@ -198,6 +199,25 @@
         <p class="hint">Аренда сейчас недоступна: сотрудник терминала должен завершить осмотр и ремонт.</p>
         {% endif %}
       </details>
+    </section>
+    {% endif %}
+    {% if rent_forecast %}
+    <section class="card" id="rent-forecast">
+      <h2>Открытая аренда</h2>
+      <p class="rent-forecast">
+        Аренда открыта {{ rent_forecast["total_days"] }} дн.,
+        оценка {{ rent_forecast["amount_rub"] }} руб.
+        {% if rent_forecast["expected_date"] %}
+          {% if rent_forecast["overdue_days"] %}
+        возврат ожидался {{ rent_forecast["expected_date"] }} —
+        <strong class="error-text">просрочен {{ rent_forecast["overdue_days"] }} дн.</strong>
+          {% else %}
+        возврат ожидается {{ rent_forecast["expected_date"] }}.
+          {% endif %}
+        {% else %}
+        Ожидаемая дата возврата не задана.
+        {% endif %}
+      </p>
     </section>
     {% endif %}
     {% if user["role"] == "terminal" %}

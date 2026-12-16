@@ -1,6 +1,6 @@
 """Начисление аренды v1: расчёт по паре событий ISSUED/RETURNED и запись charge."""
 import sqlite3
-from datetime import timedelta, timezone
+from datetime import datetime, timedelta, timezone
 
 from . import events
 
@@ -104,3 +104,57 @@ def charges_for(
 
 def format_rub(kop: int) -> str:
     return f"{kop // 100:,}".replace(",", " ") + f",{kop % 100:02d}"
+
+
+def save_expectation(
+    conn: sqlite3.Connection, issue_event_id: int, expected_date: str
+) -> None:
+    """Ожидаемая дата возврата для выдачи; повтор не меняет запись."""
+    conn.execute(
+        "INSERT OR IGNORE INTO rent_expectations (issue_event_id, expected_date)"
+        " VALUES (?, ?)",
+        (issue_event_id, expected_date),
+    )
+
+
+def open_rent_forecast(
+    conn: sqlite3.Connection, container_id: int, as_of: str
+) -> dict | None:
+    """Открытая аренда контейнера на срез: дни по московским датам включительно."""
+    row = conn.execute(
+        "SELECT e.id, e.occurred_at,"
+        " json_extract(e.payload_json, '$.rate_kop') AS rate_kop,"
+        " json_extract(e.payload_json, '$.free_days') AS free_days,"
+        " re.expected_date"
+        " FROM events e"
+        " LEFT JOIN rent_expectations re ON re.issue_event_id = e.id"
+        " WHERE e.container_id = ? AND e.kind = 'ISSUED' AND e.occurred_at <= ?"
+        " AND NOT EXISTS ("
+        " SELECT 1 FROM events returned"
+        " WHERE returned.container_id = e.container_id"
+        " AND returned.kind = 'RETURNED' AND returned.occurred_at <= ?"
+        " AND (returned.occurred_at > e.occurred_at"
+        " OR (returned.occurred_at = e.occurred_at"
+        " AND returned.id > e.id)))"
+        " ORDER BY e.occurred_at DESC, e.id DESC LIMIT 1",
+        (container_id, as_of, as_of),
+    ).fetchone()
+    if row is None:
+        return None
+    as_of_day = events.parse_utc(as_of).astimezone(MSK).date()
+    start = events.parse_utc(row["occurred_at"]).astimezone(MSK).date()
+    total_days = (as_of_day - start).days + 1
+    free_used = min(total_days, row["free_days"])
+    amount_kop = (total_days - free_used) * row["rate_kop"]
+    forecast = {
+        "total_days": total_days,
+        "amount_kop": amount_kop,
+        "amount_rub": format_rub(amount_kop),
+        "expected_date": None,
+        "overdue_days": 0,
+    }
+    if row["expected_date"]:
+        expected = datetime.strptime(row["expected_date"], "%Y-%m-%d").date()
+        forecast["expected_date"] = expected.strftime("%d.%m.%Y")
+        forecast["overdue_days"] = max(0, (as_of_day - expected).days)
+    return forecast

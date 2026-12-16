@@ -247,6 +247,35 @@ def attention_items(
              "label": "Счёт с ошибкой отправки"}
             for row in invoice_rows
         )
+    if ids:
+        overdue_rows = conn.execute(
+            "SELECT issue.container_id, re.expected_date"
+            " FROM events issue"
+            " JOIN rent_expectations re ON re.issue_event_id = issue.id"
+            f" WHERE issue.container_id IN ({marks}) AND issue.kind = 'ISSUED'"
+            " AND issue.occurred_at <= ?"
+            " AND NOT EXISTS ("
+            " SELECT 1 FROM events returned"
+            " WHERE returned.container_id = issue.container_id"
+            " AND returned.kind = 'RETURNED' AND returned.occurred_at <= ?"
+            " AND (returned.occurred_at > issue.occurred_at"
+            " OR (returned.occurred_at = issue.occurred_at"
+            " AND returned.id > issue.id)))",
+            (*ids, as_of, as_of),
+        ).fetchall()
+        numbers = {row["id"]: row["number"] for row in rows}
+        as_of_day = moment.astimezone(MSK).date()
+        for overdue in overdue_rows:
+            expected = datetime.strptime(
+                overdue["expected_date"], "%Y-%m-%d"
+            ).date()
+            days = (as_of_day - expected).days
+            if days > 0:
+                items.append({
+                    "number": numbers[overdue["container_id"]],
+                    "kind": "rent_overdue",
+                    "label": f"Возврат просрочен {days} дн.",
+                })
     return items
 
 

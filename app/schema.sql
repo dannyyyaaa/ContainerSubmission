@@ -103,6 +103,11 @@ CREATE TABLE IF NOT EXISTS repairs (
     cost_kop INTEGER
 );
 
+CREATE TABLE IF NOT EXISTS rent_expectations (
+    issue_event_id INTEGER PRIMARY KEY REFERENCES events(id),
+    expected_date TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS charges (
     id INTEGER PRIMARY KEY,
     issue_event_id INTEGER NOT NULL UNIQUE REFERENCES events(id),
