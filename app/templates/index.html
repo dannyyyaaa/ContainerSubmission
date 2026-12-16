@@ -1,4 +1,5 @@
 {% extends "_base.html" %}
+{% from "_status_truck.html" import status_truck %}
 {% set active_page = "dashboard" %}
 {% block title %}Дашборд — Где мой контейнер?{% endblock %}
 {% block page_title %}Операционный дашборд{% endblock %}
@@ -16,22 +17,27 @@
   <a class="stat stat-info{% if status == 'in_use' %} active{% endif %}" href="{{ status_urls['in_use'] }}">
     <span class="stat-label">В работе</span>
     <span class="stat-value" data-stat="in_use">{{ stats["in_use"] }}</span>
+    {{ status_truck("in_use", "sm") }}
   </a>
   <a class="stat stat-ok{% if status == 'idle' %} active{% endif %}" href="{{ status_urls['idle'] }}">
     <span class="stat-label">Простаивают</span>
     <span class="stat-value" data-stat="idle">{{ stats["idle"] }}</span>
+    {{ status_truck("idle", "sm") }}
   </a>
   <a class="stat stat-warn{% if status == 'repair' %} active{% endif %}" href="{{ status_urls['repair'] }}">
     <span class="stat-label">В ремонте</span>
     <span class="stat-value" data-stat="repair">{{ stats["repair"] }}</span>
+    {{ status_truck("repair", "sm") }}
   </a>
   <a class="stat stat-danger{% if status == 'damaged' %} active{% endif %}" href="{{ status_urls['damaged'] }}">
     <span class="stat-label">Повреждены</span>
     <span class="stat-value" data-stat="damaged">{{ stats["damaged"] }}</span>
+    {{ status_truck("damaged", "sm") }}
   </a>
   <a class="stat stat-neutral{% if status == 'unknown' %} active{% endif %}" href="{{ status_urls['unknown'] }}">
     <span class="stat-label">Нет данных</span>
     <span class="stat-value" data-stat="unknown">{{ stats["unknown"] }}</span>
+    {{ status_truck("unknown", "sm") }}
   </a>
 </section>
 {% include "_dashboard_analytics.html" %}
@@ -108,7 +114,7 @@
         <tr class="container-item">
           <td><a class="mono number-link" href="/containers/{{ c["number"] }}{{ as_of_query }}">{{ c["number"] }}</a></td>
           <td>{{ c["type"] or "—" }}</td>
-          <td><span class="chip st-{{ c["state"].status }}">{{ status_ru[c["state"].status] }}</span></td>
+          <td>{{ status_truck(c["state"].status, "sm") }}</td>
           <td>{{ c["state"].location or "—" }}</td>
           <td>{{ load_ru[c["state"].load] if c["state"].load else "—" }}</td>
           <td class="mono">{{ c["state"].trip or "—" }}</td>

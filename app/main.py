@@ -15,6 +15,7 @@ from . import (
     auth, billing, db, events, exchange, finance, fresh, imports, iso, messages,
     photos, repairs, summary,
 )
+from .status_style import STATUS_STYLE, TRUCK_CAB, TRUCK_WINDOW
 
 BASE_DIR = Path(__file__).resolve().parent
 
@@ -125,6 +126,9 @@ def create_app(config: dict | None = None) -> FastAPI:
     app.state.config = cfg
     templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
     templates.env.globals["moscow_header_date"] = moscow_header_date
+    templates.env.globals["STATUS_STYLE"] = STATUS_STYLE
+    templates.env.globals["TRUCK_CAB"] = TRUCK_CAB
+    templates.env.globals["TRUCK_WINDOW"] = TRUCK_WINDOW
 
     app.mount("/static", StaticFiles(directory=str(BASE_DIR / "static")), name="static")
 

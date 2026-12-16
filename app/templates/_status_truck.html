@@ -1,0 +1,15 @@
+{% macro status_truck(status, size="sm") %}
+{% set style = STATUS_STYLE[status] %}
+{% set h = 26 if size == "sm" else 44 %}
+{% set w = 109 if size == "sm" else 185 %}
+<svg class="status-truck status-truck-{{ size }} st-{{ status }}" viewBox="0 0 168 40" width="{{ w }}" height="{{ h }}" role="img" aria-label="Статус: {{ style.label }}">
+  <rect class="truck-trailer" x="4" y="5" width="114" height="26" rx="3" fill="{{ style.body }}"/>
+  <rect class="truck-cab" x="122" y="11" width="34" height="20" rx="3" fill="{{ TRUCK_CAB }}"/>
+  <rect class="truck-window" x="126" y="14" width="15" height="8" rx="1" fill="{{ TRUCK_WINDOW }}"/>
+  <rect class="truck-bumper" x="156" y="24" width="8" height="7" rx="1" fill="{{ TRUCK_CAB }}"/>
+  <text class="truck-label" x="61" y="22" text-anchor="middle" dominant-baseline="central" font-size="11" font-weight="700" fill="{{ style.ink }}">{{ style.label }}</text>
+  <circle class="truck-wheel" cx="30" cy="33" r="6" fill="{{ TRUCK_CAB }}"/>
+  <circle class="truck-wheel" cx="48" cy="33" r="6" fill="{{ TRUCK_CAB }}"/>
+  <circle class="truck-wheel" cx="140" cy="33" r="6" fill="{{ TRUCK_CAB }}"/>
+</svg>
+{% endmacro %}

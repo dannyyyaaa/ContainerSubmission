@@ -118,7 +118,7 @@ def test_fleet_ring_reconciles_to_known_containers():
     assert chart["unknown"] == 2
     assert chart["in_use_percent"] == 40
     assert {item["color"] for item in chart["segments"]} == {
-        "#4a6fd8", "#2f9e6b", "#d49a1f", "#d4493f",
+        "#1f7a50", "#3d5fbf", "#d49a1f", "#b8382f",
     }
 
 
@@ -134,7 +134,7 @@ def test_terminals_are_sorted_and_grouped_after_six():
     bars = summary.terminal_bars(rows, states)
     assert [bar["count"] for bar in bars] == [5, 4, 3, 2, 1, 1, 2]
     assert [bar["name"] for bar in bars] == ["Т1", "Т2", "Т3", "Т4", "Т5", "Т6", "Прочие"]
-    assert bars[-1]["color"] == "#8a8f98"
+    assert bars[-1]["color"] == "#6b7280"
 
 
 def test_fourteen_days_have_no_gaps_and_respect_slice(scenario):
@@ -180,7 +180,7 @@ def test_attention_matches_cards_and_bell(scenario):
         card = clients["dispatcher"].get(
             f"/containers/{number}", params={"as_of": AS_OF_PARAM}
         ).text
-        assert f'class="chip chip-lg {chip}"' in card
+        assert f'class="status-truck status-truck-lg {chip}"' in card
     accountant = clients["accountant"].get("/", params={"as_of": AS_OF_PARAM}).text
     assert 'class="notification-count" aria-hidden="true">4</span>' in accountant
     assert 'data-attention-kind="invoice"' in accountant

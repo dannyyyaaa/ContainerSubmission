@@ -13,19 +13,19 @@
   --accent-soft: #fbf0d9;
   --danger: #a32f27;
   --danger-soft: #fbe6e4;
-  --danger-dot: #d4493f;
+  --danger-dot: #b8382f;
   --ok: #1f6b46;
   --ok-soft: #e3f4ec;
-  --ok-dot: #2f9e6b;
+  --ok-dot: #3d5fbf;
   --warn: #8a5a00;
   --warn-soft: #fbf0d9;
   --warn-dot: #d49a1f;
   --info: #2f4fa8;
   --info-soft: #e8eefc;
-  --info-dot: #4a6fd8;
+  --info-dot: #1f7a50;
   --neutral: #5b6068;
   --neutral-soft: #eceef1;
-  --neutral-dot: #8a8f98;
+  --neutral-dot: #6b7280;
   --radius: 12px;
   --radius-sm: 6px;
   --radius-lg: 22px;
@@ -391,11 +391,15 @@ a.stat.active {
 }
 
 .stat-accent .stat-value { color: var(--accent); }
-.stat-ok .stat-value { color: var(--ok); }
-.stat-info .stat-value { color: var(--info); }
+.stat-ok .stat-value { color: var(--st-idle, var(--ok)); }
+.stat-info .stat-value { color: var(--st-in_use, var(--info)); }
 .stat-warn .stat-value { color: var(--warn); }
-.stat-danger .stat-value { color: var(--danger); }
-.stat-neutral .stat-value { color: var(--neutral); }
+.stat-danger .stat-value { color: var(--st-damaged, var(--danger)); }
+.stat-neutral .stat-value { color: var(--st-unknown, var(--neutral)); }
+
+.stat .status-truck {
+  margin-top: 12px;
+}
 
 form {
   margin-bottom: 8px;
@@ -640,11 +644,22 @@ a.button:hover {
   font-size: 14px;
 }
 
-.st-repair { --chip-bg: #fbf0d9; --chip-ink: #8a5a00; --dot: #d49a1f; color: var(--chip-ink); background: var(--chip-bg); }
-.st-in_use { --chip-bg: #e8eefc; --chip-ink: #2f4fa8; --dot: #4a6fd8; color: var(--chip-ink); background: var(--chip-bg); }
-.st-damaged { --chip-bg: #fbe6e4; --chip-ink: #a32f27; --dot: #d4493f; color: var(--chip-ink); background: var(--chip-bg); }
-.st-idle { --chip-bg: #e3f4ec; --chip-ink: #1f6b46; --dot: #2f9e6b; color: var(--chip-ink); background: var(--chip-bg); }
-.st-unknown { --chip-bg: #eceef1; --chip-ink: #5b6068; --dot: #8a8f98; color: var(--chip-ink); background: var(--chip-bg); }
+.status-truck {
+  display: inline-block;
+  flex: none;
+  vertical-align: middle;
+}
+
+.status-truck .truck-label {
+  font-family: inherit;
+  letter-spacing: 0.2px;
+}
+
+.st-repair { --chip-bg: #fbf0d9; --chip-ink: #8a5a00; --dot: var(--st-repair, #d49a1f); color: var(--chip-ink); background: var(--chip-bg); }
+.st-in_use { --chip-bg: #e8eefc; --chip-ink: #1f7a50; --dot: var(--st-in_use, #1f7a50); color: var(--chip-ink); background: var(--chip-bg); }
+.st-damaged { --chip-bg: #fbe6e4; --chip-ink: #b8382f; --dot: var(--st-damaged, #b8382f); color: var(--chip-ink); background: var(--chip-bg); }
+.st-idle { --chip-bg: #e8eefc; --chip-ink: #3d5fbf; --dot: var(--st-idle, #3d5fbf); color: var(--chip-ink); background: var(--chip-bg); }
+.st-unknown { --chip-bg: #eceef1; --chip-ink: #5b6068; --dot: var(--st-unknown, #6b7280); color: var(--chip-ink); background: var(--chip-bg); }
 
 .badge {
   display: inline-block;
@@ -654,11 +669,11 @@ a.button:hover {
   vertical-align: baseline;
 }
 
-.badge.st-repair { background: var(--warn-dot); }
-.badge.st-in_use { background: var(--info-dot); }
-.badge.st-damaged { background: var(--danger-dot); }
-.badge.st-idle { background: var(--ok-dot); }
-.badge.st-unknown { background: var(--neutral-dot); }
+.badge.st-repair { background: var(--st-repair, var(--warn-dot)); }
+.badge.st-in_use { background: var(--st-in_use, var(--info-dot)); }
+.badge.st-damaged { background: var(--st-damaged, var(--danger-dot)); }
+.badge.st-idle { background: var(--st-idle, var(--ok-dot)); }
+.badge.st-unknown { background: var(--st-unknown, var(--neutral-dot)); }
 
 .chips {
   display: flex;
@@ -1259,11 +1274,11 @@ li.history-row:target {
   border-right: 0;
 }
 
-.fleet-segment.st-repair { background: var(--warn-dot); }
-.fleet-segment.st-in_use { background: var(--info-dot); }
-.fleet-segment.st-damaged { background: var(--danger-dot); }
-.fleet-segment.st-idle { background: var(--ok-dot); }
-.fleet-segment.st-unknown { background: var(--neutral-dot); }
+.fleet-segment.st-repair { background: var(--st-repair, var(--warn-dot)); }
+.fleet-segment.st-in_use { background: var(--st-in_use, var(--info-dot)); }
+.fleet-segment.st-damaged { background: var(--st-damaged, var(--danger-dot)); }
+.fleet-segment.st-idle { background: var(--st-idle, var(--ok-dot)); }
+.fleet-segment.st-unknown { background: var(--st-unknown, var(--neutral-dot)); }
 
 .groups-wrap {
   overflow: visible;

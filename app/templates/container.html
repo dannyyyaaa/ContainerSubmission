@@ -1,4 +1,5 @@
 {% extends "_base.html" %}
+{% from "_status_truck.html" import status_truck %}
 {% set active_page = "containers" %}
 {% block title %}{{ container["number"] }} — Где мой контейнер?{% endblock %}
 {% block page_title %}Карточка контейнера{% endblock %}
@@ -25,7 +26,7 @@
     <p class="hero-number mono">
       <span class="sr-only">{{ number }}</span><span class="hero-owner" aria-hidden="true">{{ number[:4] }}</span><span class="hero-serial" aria-hidden="true">{{ number[4:10] }}</span><span class="hero-check" aria-hidden="true">{{ number[10:] }}</span>
     </p>
-    <span class="chip chip-lg st-{{ state.status }}">{{ status_word }}</span>
+    {{ status_truck(state.status, "lg") }}
   </div>
   <p class="state-slice">Состояние на {{ at_msk }}</p>
   <p class="sr-only">Статус: {{ status_word }}. Терминал: {{ state.location or "—" }}. Загрузка: {{ load_word }}. Рейс: {{ state.trip or "—" }}. Арендатор: {{ state.tenant or "—" }}.</p>

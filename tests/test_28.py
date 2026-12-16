@@ -32,7 +32,8 @@ def group_count(html, key):
 
 def board_status(html):
     match = re.search(
-        NUMBER + r'.*?<span class="chip st-([a-z_]+)">', html, re.DOTALL
+        NUMBER + r'.*?<svg class="status-truck status-truck-sm st-([a-z_]+)"',
+        html, re.DOTALL
     )
     assert match
     return match.group(1)
@@ -67,7 +68,7 @@ def assert_same_state(clients, as_of, expected, shown_at):
     card = clients["dispatcher"].get(
         f"/containers/{NUMBER}", params={"as_of": as_of}
     ).text
-    assert f'class="chip chip-lg st-{expected}"' in card
+    assert f'class="status-truck status-truck-lg st-{expected}"' in card
     assert f"Состояние на {shown_at}" in card
 
     fleet = clients["dispatcher"].get("/summary", params={"as_of": as_of}).text

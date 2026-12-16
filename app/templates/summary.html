@@ -1,4 +1,5 @@
 {% extends "_base.html" %}
+{% from "_status_truck.html" import status_truck %}
 {% set active_page = "summary" %}
 {% block title %}Сводка парка — Где мой контейнер?{% endblock %}
 {% block page_title %}Сводка парка{% endblock %}
@@ -45,7 +46,7 @@
       <tbody>
         {% for key, label in groups_ru %}
         <tr data-group="{{ key }}">
-          <th><span class="chip st-{{ key }}">{{ label }}</span></th>
+          <th>{{ status_truck(key, "sm") }}</th>
           <td class="count">{{ groups[key] | length }}</td>
           <td class="numbers">
             {% if groups[key] %}

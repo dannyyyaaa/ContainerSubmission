@@ -5,6 +5,7 @@ from datetime import date, datetime, time, timedelta, timezone
 from typing import Optional
 
 from . import events
+from .status_style import STATUS_STYLE
 
 GROUP_ORDER = ("repair", "in_use", "damaged", "idle", "unknown")
 GROUP_RU = {
@@ -15,13 +16,7 @@ GROUP_RU = {
     "unknown": "нет данных",
 }
 DASHBOARD_ORDER = ("in_use", "idle", "repair", "damaged")
-STATUS_COLORS = {
-    "in_use": "#4a6fd8",
-    "idle": "#2f9e6b",
-    "repair": "#d49a1f",
-    "damaged": "#d4493f",
-    "unknown": "#8a8f98",
-}
+STATUS_COLORS = {key: style["body"] for key, style in STATUS_STYLE.items()}
 EVENT_RU = {
     "ARRIVED": "Прибытие",
     "ASSIGNED": "Назначение рейса",

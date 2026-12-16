@@ -22,7 +22,7 @@
     {% else %}
     <p class="empty">Нет контейнеров с известным состоянием.</p>
     {% endif %}
-    <p class="fleet-unknown"><i class="legend-swatch" style="background: #8a8f98"></i>нет данных: {{ fleet_chart.unknown }}</p>
+    <p class="fleet-unknown"><i class="legend-swatch" style="background: {{ STATUS_STYLE['unknown'].body }}"></i>нет данных: {{ fleet_chart.unknown }}</p>
   </section>
 
   <section class="card analytics-panel" aria-labelledby="terminal-chart-title">
