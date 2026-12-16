@@ -788,7 +788,7 @@ def create_app(config: dict | None = None) -> FastAPI:
             if container is None:
                 return HTMLResponse("Контейнер не найден", status_code=404)
             rows = conn.execute(
-                "SELECT i.description, i.photo_key, e.occurred_at,"
+                "SELECT i.id, i.description, i.photo_key, e.occurred_at,"
                 " json_extract(e.payload_json, '$.damaged') AS damaged"
                 " FROM inspections i JOIN events e ON e.id = i.event_id"
                 " WHERE e.container_id = ? ORDER BY e.occurred_at, e.id",
@@ -798,6 +798,7 @@ def create_app(config: dict | None = None) -> FastAPI:
             conn.close()
         items = [
             {
+                "id": r["id"],
                 "at": to_msk(r["occurred_at"]),
                 "description": r["description"],
                 "photo_key": r["photo_key"],
@@ -930,6 +931,54 @@ def create_app(config: dict | None = None) -> FastAPI:
         photos.drop_photo(cfg["photos_dir"], stored_key)
         return RedirectResponse(
             f"/containers/{iso.normalize(number)}?ok=INSPECTED", status_code=303
+        )
+
+    @app.get("/containers/{number}/photos/{photo_id}", response_class=HTMLResponse)
+    def photo_page(request: Request, number: str, photo_id: int):
+        user = current_user(request)
+        if user is None:
+            return login_redirect()
+        if require_role(user, "terminal", "dispatcher"):
+            return HTMLResponse(
+                messages.forbidden("просмотр осмотров и фото", ("terminal", "dispatcher")),
+                status_code=403,
+            )
+        conn = db.connect(cfg["db_path"])
+        try:
+            container = conn.execute(
+                "SELECT id, number FROM containers WHERE number = ?",
+                (iso.normalize(number),),
+            ).fetchone()
+            if container is None:
+                return HTMLResponse("Контейнер не найден", status_code=404)
+            row = conn.execute(
+                "SELECT i.id, i.description, i.photo_key, e.occurred_at, u.login"
+                " FROM inspections i"
+                " JOIN events e ON e.id = i.event_id"
+                " JOIN users u ON u.id = e.actor_id"
+                " WHERE i.id = ? AND e.container_id = ?",
+                (photo_id, container["id"]),
+            ).fetchone()
+        finally:
+            conn.close()
+        if row is None or not row["photo_key"]:
+            return HTMLResponse("Фото не найдено", status_code=404)
+        return templates.TemplateResponse(
+            request,
+            "photo.html",
+            {
+                "user": user,
+                "csrf": user["csrf"],
+                "container": container,
+                "photo": {
+                    "id": row["id"],
+                    "key": row["photo_key"],
+                    "description": row["description"],
+                    "at": to_msk(row["occurred_at"]),
+                    "author": row["login"],
+                },
+                "msg": messages,
+            },
         )
 
     @app.get("/photos/{key}")

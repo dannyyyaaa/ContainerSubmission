@@ -63,7 +63,7 @@
           {{ item["at"] }} — {{ item["description"] if item["description"] else "Без повреждений" }}
           {% if item["damaged"] %}(повреждён){% endif %}
           {% if item["photo_key"] %}
-          <a href="/photos/{{ item["photo_key"] }}">фото</a>
+          <a href="/containers/{{ container["number"] }}/photos/{{ item["id"] }}">фото</a>
           {% endif %}
         </li>
         {% endfor %}
