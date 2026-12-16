@@ -60,7 +60,7 @@
       <ul>
         {% for item in inspections %}
         <li>
-          {{ item["at"] }} — {{ item["description"] }}
+          {{ item["at"] }} — {{ item["description"] if item["description"] else "Без повреждений" }}
           {% if item["damaged"] %}(повреждён){% endif %}
           {% if item["photo_key"] %}
           <a href="/photos/{{ item["photo_key"] }}">фото</a>

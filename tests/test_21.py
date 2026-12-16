@@ -301,11 +301,59 @@ def test_pitch_metrics_match_eval_report():
     )
     assert len(rows) == 4
     for row in rows:
-        values = [value.strip() for value in row]
-        for value in values:
+        # Время прогона недетерминировано и в pitch не сравнивается.
+        deterministic = [value.strip() for value in row[:-1]]
+        for value in deterministic:
             assert value in PITCH
     for statement in (
         "синтетических наборах", "Токены приложения неприменимы",
         "LLM", "живая интеграция", "только кандидатов",
     ):
         assert statement.lower() in PITCH.lower()
+
+
+def test_offline_result_labels_are_russian():
+    html = (ROOT / "docs" / "offline.html").read_text(encoding="utf-8")
+    table = html.split("<h2>Шаг 1.", 1)[1].split("</tbody>", 1)[0]
+    header = table.split("<thead>", 1)[1].split("</thead>", 1)[0]
+    titles = re.findall(r"<th>(.*?)</th>", header)
+    column = titles.index("Результат")
+    for row in re.findall(r"<tr[^>]*>(.*?)</tr>", table.split("</thead>", 1)[1], re.DOTALL):
+        cells = re.findall(r"<td[^>]*>(.*?)</td>", row, re.DOTALL)
+        if len(cells) <= column or "colspan" in row:
+            continue
+        label = re.sub(r"<[^>]+>", "", cells[column]).strip()
+        assert label, row
+        assert not re.search(r"[A-Za-z]", label), label
+    assert "Дубликат" in html
+    assert "DUPLICATE" not in html
+
+
+def test_inspection_without_damage_shows_clean_text(tmp_path):
+    app = create_app({"env": "test", "data_dir": tmp_path / "insp"})
+    passwords = create_accounts(app.state.config["db_path"])
+    conn = db.connect(app.state.config["db_path"])
+    try:
+        with db.operation(conn):
+            conn.execute(
+                "INSERT INTO containers (number, type, created_at) VALUES (?, ?, ?)",
+                ("CSQU3054383", "40HC", "2026-12-01T00:00:00+00:00"),
+            )
+    finally:
+        conn.close()
+    client = TestClient(app)
+    csrf = login(client, "terminal", passwords["terminal"])
+    created = client.post(
+        "/containers/CSQU3054383/inspection",
+        data={
+            "csrf": csrf,
+            "request_key": "t21-insp-clean",
+            "occurred_at": "2026-12-02T10:00",
+            "description": "",
+        },
+        follow_redirects=False,
+    )
+    assert created.status_code == 303, created.text
+    page = client.get("/containers/CSQU3054383/inspection")
+    assert page.status_code == 200
+    assert "Без повреждений" in page.text
