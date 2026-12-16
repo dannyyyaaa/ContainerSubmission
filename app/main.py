@@ -828,6 +828,16 @@ def create_app(config: dict | None = None) -> FastAPI:
                 events.reduce_history(evts), ev_rows
             )
         ]
+        moves = [
+            {
+                "location": ev.payload.get("location") or "—",
+                "at": to_msk(ev.occurred_at),
+                "kind": ev.kind,
+                "after_slice": ev.occurred_at > as_of_utc,
+            }
+            for ev in evts
+            if ev.kind in ("ARRIVED", "RETURNED")
+        ]
         charges = [
             {
                 "id": c["id"],
@@ -876,6 +886,7 @@ def create_app(config: dict | None = None) -> FastAPI:
                 "msg": messages,
                 "load_ru": LOAD_RU.get(state.load, state.load or "—"),
                 "history": history,
+                "moves": moves,
                 "charges": charges,
                 "rent_forecast": rent_forecast if show_finance else None,
                 "error": error,

@@ -78,6 +78,22 @@
     {% endif %}
   </section>
   <aside class="container-side">
+    <section class="card moves-panel" aria-labelledby="moves-title">
+      <h2 id="moves-title">Перемещения</h2>
+      {% if moves %}
+      <ol class="moves-timeline">
+        {% for m in moves %}
+        <li class="move-row{% if m["after_slice"] %} after-slice{% endif %}" data-kind="{{ m["kind"] }}">
+          <span class="move-location">{{ m["location"] }}</span>
+          <time class="move-time mono">{{ m["at"] }}</time>
+          <span class="move-kind">{{ "прибытие" if m["kind"] == "ARRIVED" else "возврат" }}</span>
+        </li>
+        {% endfor %}
+      </ol>
+      {% else %}
+      <p class="empty">Перемещений пока нет.</p>
+      {% endif %}
+    </section>
     <section class="card">
       <h2>Сведения</h2>
       <dl class="facts">
