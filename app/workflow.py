@@ -54,10 +54,17 @@ def next_step(
                 "action_url": f"/containers/{container_number}/inspection",
                 "action_label": "Перейти к осмотру",
             }
+        if state.rent_open and state.damaged and not has_damage_inspection:
+            return {
+                "title": "Проведите осмотр повреждения",
+                "detail": "Зафиксируйте внеплановый дефект. После возврата из аренды можно будет начать ремонт.",
+                "action_url": f"/containers/{container_number}/inspection",
+                "action_label": "Перейти к осмотру",
+            }
         if state.rent_open:
             return {
                 "title": "Дождитесь возврата из аренды",
-                "detail": "Возврат принимает менеджер. После него терминал сможет провести осмотр.",
+                "detail": "Возврат принимает менеджер. Внеплановый осмотр доступен в разделе «Осмотр», ремонт начинается после возврата.",
             }
         return {
             "title": "Работа терминала завершена",

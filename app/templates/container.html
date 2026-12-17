@@ -277,6 +277,8 @@
           </details>
           <button type="submit" class="span-2">{{ msg.BUTTONS["repair_finish"] }}</button>
         </form>
+        {% elif state.damaged and state.rent_open %}
+        <p class="hint">Повреждение зафиксировано. Менеджер должен оформить возврат из аренды, после этого терминал сможет начать ремонт.</p>
         {% elif state.damaged and not has_damage_inspection %}
         <p class="hint">Сначала проведите осмотр, опишите дефект и приложите фото.</p>
         <p><a class="button" href="/containers/{{ container["number"] }}/inspection">Перейти к осмотру</a></p>

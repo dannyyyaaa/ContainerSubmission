@@ -866,7 +866,7 @@ def create_app(config: dict | None = None) -> FastAPI:
         returned = not state.rent_open and any(
             e.kind == "RETURNED" and e.occurred_at <= as_of_utc for e in evts
         )
-        inspection_available = returned or state.damaged or state.repair_open
+        inspection_available = state.status != "unknown"
         history = [
             {
                 "id": ev.id,

@@ -39,8 +39,7 @@ def jpeg_bytes():
     return buf.getvalue()
 
 
-def setup_damaged(tmp_path, key="t14"):
-    """Парк: прибытие, выдача, возврат, осмотр с дефектом и фото."""
+def setup_arrived(tmp_path, key="t14"):
     app = create_app({"env": "test", "data_dir": tmp_path / "data"})
     passwords = create_accounts(app.state.config["db_path"])
     dispatcher = TestClient(app)
@@ -53,7 +52,7 @@ def setup_damaged(tmp_path, key="t14"):
     ).text
     import_id = int(re.search(r"импорта №(\d+)", html).group(1))
     dispatcher.post(f"/imports/{import_id}/confirm", data={"csrf": csrf_d})
-    dispatcher.post(
+    arrived = dispatcher.post(
         f"/containers/{NUMBER}/events",
         data={
             "kind": "ARRIVED",
@@ -64,6 +63,18 @@ def setup_damaged(tmp_path, key="t14"):
             "load": "empty",
             "condition": "ok",
         },
+        follow_redirects=False,
+    )
+    assert arrived.status_code == 303, arrived.text
+    terminal = TestClient(app)
+    csrf_t = login(terminal, "terminal", passwords["terminal"])
+    return app, passwords, dispatcher, csrf_d, terminal, csrf_t
+
+
+def setup_damaged(tmp_path, key="t14"):
+    """Парк: прибытие, выдача, возврат, осмотр с дефектом и фото."""
+    app, passwords, dispatcher, csrf_d, terminal, csrf_t = setup_arrived(
+        tmp_path, key
     )
     manager = TestClient(app)
     csrf_m = login(manager, "manager", passwords["manager"])
@@ -84,8 +95,6 @@ def setup_damaged(tmp_path, key="t14"):
             f"/containers/{NUMBER}/rent", data=payload, follow_redirects=False
         )
         assert response.status_code == 303, response.text
-    terminal = TestClient(app)
-    csrf_t = login(terminal, "terminal", passwords["terminal"])
     response = terminal.post(
         f"/containers/{NUMBER}/inspection",
         data={
@@ -130,6 +139,112 @@ def start_ok(client, csrf, key="t14-start"):
     )
     assert response.status_code == 303, response.text
     return response
+
+
+@pytest.mark.parametrize("assigned", [False, True], ids=["idle", "in_work"])
+def test_unplanned_inspection_and_repair_from_idle_or_work(tmp_path, assigned):
+    key = f"t14-unplanned-{assigned}"
+    app, passwords, dispatcher, csrf_d, client, csrf = setup_arrived(tmp_path, key)
+    if assigned:
+        response = dispatcher.post(
+            f"/containers/{NUMBER}/events",
+            data={
+                "kind": "ASSIGNED",
+                "occurred_at": "2026-12-01T08:10",
+                "csrf": csrf_d,
+                "request_key": f"{key}-assigned",
+                "trip": "TR-204",
+            },
+            follow_redirects=False,
+        )
+        assert response.status_code == 303, response.text
+    card = client.get(f"/containers/{NUMBER}").text
+    assert f'href="/containers/{NUMBER}/inspection"' in card
+    assert "Осмотр станет доступен" not in card
+    inspected = client.post(
+        f"/containers/{NUMBER}/inspection",
+        data={
+            "csrf": csrf,
+            "request_key": f"{key}-inspection",
+            "occurred_at": "2026-12-01T08:20",
+            "description": "вмятина двери",
+            "damaged": "on",
+        },
+        files={"photo": ("defect.jpg", jpeg_bytes(), "image/jpeg")},
+        follow_redirects=False,
+    )
+    assert inspected.status_code == 303, inspected.text
+    started = post_repair(
+        client, csrf, "start", f"{key}-start", "2026-12-01T08:30",
+        contractor="ДемоСервис",
+    )
+    assert started.status_code == 303, started.text
+    assert "ремонт открыт" in client.get(f"/containers/{NUMBER}").text
+
+
+def test_unplanned_repair_during_rent_requires_return(tmp_path):
+    app, passwords, dispatcher, csrf_d, client, csrf = setup_arrived(
+        tmp_path, "t14-unplanned-rent"
+    )
+    manager = TestClient(app)
+    csrf_m = login(manager, "manager", passwords["manager"])
+    issued = manager.post(
+        f"/containers/{NUMBER}/rent",
+        data={
+            "action": "issue",
+            "occurred_at": "2026-12-01T09:00",
+            "csrf": csrf_m,
+            "request_key": "t14-unplanned-rent-issue",
+            "tenant": "ООО «Демо»",
+            "rate": "1500.00",
+            "free_days": "0",
+        },
+        follow_redirects=False,
+    )
+    assert issued.status_code == 303, issued.text
+    assert f'href="/containers/{NUMBER}/inspection"' in client.get(
+        f"/containers/{NUMBER}"
+    ).text
+    inspected = client.post(
+        f"/containers/{NUMBER}/inspection",
+        data={
+            "csrf": csrf,
+            "request_key": "t14-unplanned-rent-inspection",
+            "occurred_at": "2026-12-01T09:10",
+            "description": "вмятина двери",
+            "damaged": "on",
+        },
+        files={"photo": ("defect.jpg", jpeg_bytes(), "image/jpeg")},
+        follow_redirects=False,
+    )
+    assert inspected.status_code == 303, inspected.text
+    denied = post_repair(
+        client, csrf, "start", "t14-unplanned-rent-denied",
+        "2026-12-01T09:20", contractor="ДемоСервис",
+    )
+    assert denied.status_code == 200
+    assert "ремонт контейнера в аренде" in denied.text
+    assert "оформить возврат из аренды" in client.get(
+        f"/containers/{NUMBER}"
+    ).text
+    returned = manager.post(
+        f"/containers/{NUMBER}/rent",
+        data={
+            "action": "return",
+            "occurred_at": "2026-12-01T09:30",
+            "csrf": csrf_m,
+            "request_key": "t14-unplanned-rent-return",
+            "location": "Терминал Север",
+            "load": "empty",
+        },
+        follow_redirects=False,
+    )
+    assert returned.status_code == 303, returned.text
+    started = post_repair(
+        client, csrf, "start", "t14-unplanned-rent-start",
+        "2026-12-01T09:40", contractor="ДемоСервис",
+    )
+    assert started.status_code == 303, started.text
 
 
 def test_repair_flow_links_and_320000(tmp_path):
