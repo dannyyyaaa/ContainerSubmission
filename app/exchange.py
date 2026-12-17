@@ -13,6 +13,17 @@ from . import auth, db
 
 TIMEOUT_SECONDS = 5.0
 TIMEOUT_MESSAGE = "тайм-аут запроса к заглушке 1С:Фреш"
+INVALID_RESPONSE_MESSAGE = "некорректный ответ заглушки 1С:Фреш"
+
+
+def _response_data(response: httpx.Response) -> dict:
+    if not response.headers.get("content-type", "").startswith("application/json"):
+        return {}
+    try:
+        data = response.json()
+    except ValueError:
+        return {}
+    return data if isinstance(data, dict) else {}
 
 
 def invoice_key(charge_id: int) -> str:
@@ -139,17 +150,27 @@ async def send_invoice(
             db_path, charge_id, number=None, status="error", error=TIMEOUT_MESSAGE
         )
         return None, TIMEOUT_MESSAGE
-    data = response.json() if response.headers.get("content-type", "").startswith("application/json") else {}
+    data = _response_data(response)
     if response.status_code in (200, 201):
+        number = data.get("number")
+        status = data.get("status")
+        if not all(isinstance(value, str) and value for value in (number, status)):
+            _save_result(
+                db_path, charge_id, number=None, status="error",
+                error=INVALID_RESPONSE_MESSAGE,
+            )
+            return None, INVALID_RESPONSE_MESSAGE
         _save_result(
             db_path,
             charge_id,
-            number=data.get("number"),
-            status=data.get("status", "issued"),
+            number=number,
+            status=status,
             error=None,
         )
-        return data.get("number"), None
-    message = data.get("error", f"HTTP {response.status_code}")
+        return number, None
+    message = data.get("error")
+    if not isinstance(message, str) or not message:
+        message = f"HTTP {response.status_code}"
     _save_result(db_path, charge_id, number=None, status="error", error=message)
     return None, message
 
@@ -172,12 +193,19 @@ async def refresh_status(
             db_path, charge_id, number=None, status="error", error=TIMEOUT_MESSAGE
         )
         return None, TIMEOUT_MESSAGE
-    data = response.json() if response.headers.get("content-type", "").startswith("application/json") else {}
+    data = _response_data(response)
     if response.status_code == 200:
-        _save_result(
-            db_path, charge_id, number=None, status=data["status"], error=None
-        )
-        return data["status"], None
-    message = data.get("error", f"HTTP {response.status_code}")
+        status = data.get("status")
+        if not isinstance(status, str) or not status:
+            _save_result(
+                db_path, charge_id, number=None, status="error",
+                error=INVALID_RESPONSE_MESSAGE,
+            )
+            return None, INVALID_RESPONSE_MESSAGE
+        _save_result(db_path, charge_id, number=None, status=status, error=None)
+        return status, None
+    message = data.get("error")
+    if not isinstance(message, str) or not message:
+        message = f"HTTP {response.status_code}"
     _save_result(db_path, charge_id, number=None, status="error", error=message)
     return None, message

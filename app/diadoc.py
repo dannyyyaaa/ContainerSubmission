@@ -11,6 +11,17 @@ from . import auth, db, documents, events
 
 TIMEOUT_SECONDS = 5.0
 TIMEOUT_MESSAGE = "тайм-аут запроса к заглушке Контур.Диадок"
+INVALID_RESPONSE_MESSAGE = "некорректный ответ заглушки Контур.Диадок"
+
+
+def _response_data(response: httpx.Response) -> dict:
+    if not response.headers.get("content-type", "").startswith("application/json"):
+        return {}
+    try:
+        data = response.json()
+    except ValueError:
+        return {}
+    return data if isinstance(data, dict) else {}
 
 
 class DiadocError(Exception):
@@ -204,13 +215,18 @@ async def send_document(
     except httpx.TimeoutException:
         _save_result(db_path, doc_key, "error", TIMEOUT_MESSAGE)
         return None, TIMEOUT_MESSAGE
-    data = response.json() if response.headers.get("content-type", "").startswith("application/json") else {}
+    data = _response_data(response)
     if response.status_code in (200, 201):
         number = data.get("number")
-        status = data.get("status", "sent")
+        status = data.get("status")
+        if not all(isinstance(value, str) and value for value in (number, status)):
+            _save_result(db_path, doc_key, "error", INVALID_RESPONSE_MESSAGE)
+            return None, INVALID_RESPONSE_MESSAGE
         _save_result(db_path, doc_key, status, None, number)
         return number, None
-    message = data.get("error", f"HTTP {response.status_code}")
+    message = data.get("error")
+    if not isinstance(message, str) or not message:
+        message = f"HTTP {response.status_code}"
     _save_result(db_path, doc_key, "error", message)
     return None, message
 
@@ -234,11 +250,16 @@ async def refresh_document(
     except httpx.TimeoutException:
         _save_result(db_path, doc_key, "error", TIMEOUT_MESSAGE)
         return None, TIMEOUT_MESSAGE
-    data = response.json() if response.headers.get("content-type", "").startswith("application/json") else {}
+    data = _response_data(response)
     if response.status_code == 200:
-        status = data["status"]
+        status = data.get("status")
+        if not isinstance(status, str) or not status:
+            _save_result(db_path, doc_key, "error", INVALID_RESPONSE_MESSAGE)
+            return None, INVALID_RESPONSE_MESSAGE
         _save_result(db_path, doc_key, status, None)
         return status, None
-    message = data.get("error", f"HTTP {response.status_code}")
+    message = data.get("error")
+    if not isinstance(message, str) or not message:
+        message = f"HTTP {response.status_code}"
     _save_result(db_path, doc_key, "error", message)
     return None, message

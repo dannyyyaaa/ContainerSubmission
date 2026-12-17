@@ -145,3 +145,53 @@ def test_refresh_before_send_shows_error(tmp_path):
     assert response.status_code == 303
     assert "error=" in response.headers["location"]
     assert receipts_count(app) == 0
+
+
+def malformed_responses(success_status):
+    json_headers = {"content-type": "application/json"}
+    return [
+        httpx.Response(success_status, content="{broken", headers=json_headers),
+        httpx.Response(success_status, json=["not", "an", "object"]),
+        httpx.Response(success_status, json={"status": "issued"}),
+        httpx.Response(success_status, json={"number": "DEMO-0001"}),
+        httpx.Response(500, content="{broken", headers=json_headers),
+    ]
+
+
+def test_send_handles_malformed_mock_responses(tmp_path, monkeypatch):
+    app, passwords = setup_charge(tmp_path, key="t16-malformed-send")
+    client, csrf = accountant_client(app, passwords)
+    cid = charge_id(app)
+    for response in malformed_responses(201):
+        async def malformed(*args, response=response):
+            return response
+
+        monkeypatch.setattr(exchange, "post_invoice_http", malformed)
+        result = send(client, csrf, cid)
+        assert result.status_code == 303
+        assert "error=" in result.headers["location"]
+        invoice = invoice_row(app)
+        assert invoice["status"] == "error"
+        expected = "HTTP 500" if response.status_code == 500 else exchange.INVALID_RESPONSE_MESSAGE
+        assert invoice["last_error"] == expected
+
+
+def test_refresh_handles_malformed_mock_responses(tmp_path, monkeypatch):
+    app, passwords = setup_charge(tmp_path, key="t16-malformed-refresh")
+    client, csrf = accountant_client(app, passwords)
+    cid = charge_id(app)
+    assert send(client, csrf, cid).status_code == 303
+    for response in malformed_responses(200):
+        if response.status_code == 200 and response.content == b'{"status":"issued"}':
+            continue
+        async def malformed(*args, response=response):
+            return response
+
+        monkeypatch.setattr(exchange, "get_invoice_http", malformed)
+        result = send(client, csrf, cid, action="refresh")
+        assert result.status_code == 303
+        assert "error=" in result.headers["location"]
+        invoice = invoice_row(app)
+        assert invoice["status"] == "error"
+        expected = "HTTP 500" if response.status_code == 500 else exchange.INVALID_RESPONSE_MESSAGE
+        assert invoice["last_error"] == expected

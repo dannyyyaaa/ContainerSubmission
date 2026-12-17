@@ -206,3 +206,55 @@ def test_restart_keeps_same_key_and_number(tmp_path):
     assert len(rows) == 1
     assert rows[0]["idempotency_key"] == key
     assert rows[0]["external_number"] == "DIADOC-0001"
+
+
+def malformed_responses(success_status):
+    json_headers = {"content-type": "application/json"}
+    return [
+        httpx.Response(success_status, content="{broken", headers=json_headers),
+        httpx.Response(success_status, json=["not", "an", "object"]),
+        httpx.Response(success_status, json={"status": "sent"}),
+        httpx.Response(success_status, json={"number": "DIADOC-0001"}),
+        httpx.Response(500, content="{broken", headers=json_headers),
+    ]
+
+
+def test_send_handles_malformed_diadoc_responses(tmp_path, monkeypatch):
+    app, passwords, _terminal, _csrf = setup_documents(
+        tmp_path, key="t33-malformed-send"
+    )
+    client, csrf = accountant_client(app, passwords)
+    for response in malformed_responses(201):
+        async def malformed(*args, response=response):
+            return response
+
+        monkeypatch.setattr(diadoc, "post_document_http", malformed)
+        result = send(client, csrf, "charge:1:act")
+        assert result.status_code == 303
+        assert "error=" in result.headers["location"]
+        exchange = exchange_rows(app)[0]
+        assert exchange["status"] == "error"
+        expected = "HTTP 500" if response.status_code == 500 else diadoc.INVALID_RESPONSE_MESSAGE
+        assert exchange["last_error"] == expected
+
+
+def test_refresh_handles_malformed_diadoc_responses(tmp_path, monkeypatch):
+    app, passwords, _terminal, _csrf = setup_documents(
+        tmp_path, key="t33-malformed-refresh"
+    )
+    client, csrf = accountant_client(app, passwords)
+    assert send(client, csrf, "charge:1:act").status_code == 303
+    for response in malformed_responses(200):
+        if response.status_code == 200 and response.content == b'{"status":"sent"}':
+            continue
+        async def malformed(*args, response=response):
+            return response
+
+        monkeypatch.setattr(diadoc, "get_document_http", malformed)
+        result = send(client, csrf, "charge:1:act", action="refresh")
+        assert result.status_code == 303
+        assert "error=" in result.headers["location"]
+        exchange = exchange_rows(app)[0]
+        assert exchange["status"] == "error"
+        expected = "HTTP 500" if response.status_code == 500 else diadoc.INVALID_RESPONSE_MESSAGE
+        assert exchange["last_error"] == expected
