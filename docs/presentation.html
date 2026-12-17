@@ -1,0 +1,879 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Где мой контейнер? — презентация проекта</title>
+  <style>
+    :root {
+      --paper: #f7fafb;
+      --steel: #eaf1f4;
+      --ink: #102d3f;
+      --muted: #527083;
+      --amber: #f2b544;
+      --teal: #147d7e;
+      --line: #c9d8de;
+      --white: #ffffff;
+    }
+    * { box-sizing: border-box; }
+    html { background: #dce7eb; }
+    body {
+      margin: 0;
+      color: var(--ink);
+      background: #dce7eb;
+      font-family: "Segoe UI", Segoe, Arial, sans-serif;
+      font-size: clamp(14px, 1.08vw, 18px);
+      line-height: 1.45;
+    }
+    button { font: inherit; }
+    button:focus-visible, a:focus-visible, section:focus-visible {
+      outline: 3px solid var(--amber);
+      outline-offset: 4px;
+    }
+    code, .mono {
+      font-family: Consolas, "Courier New", monospace;
+      font-size: .94em;
+      overflow-wrap: anywhere;
+    }
+    code { color: #0d6668; }
+    h1, h2, h3, p { margin-top: 0; }
+    h1, h2, h3 { line-height: 1.12; }
+    h1 { font-size: clamp(54px, 7vw, 108px); letter-spacing: -.055em; margin-bottom: 24px; }
+    h2 { font-size: clamp(30px, 3.35vw, 56px); letter-spacing: -.035em; margin-bottom: 18px; }
+    h3 { font-size: clamp(18px, 1.45vw, 24px); letter-spacing: -.015em; margin-bottom: 12px; }
+    p { margin-bottom: 12px; }
+    ul, ol { margin: 0; padding-left: 1.25em; }
+    li + li { margin-top: 7px; }
+    .slide {
+      position: relative;
+      width: min(100%, 1600px);
+      min-height: 100vh;
+      margin: 0 auto 24px;
+      padding: clamp(24px, 3.2vw, 54px) clamp(24px, 4.5vw, 76px) 100px;
+      background: var(--paper);
+      overflow: hidden;
+    }
+    .slide:nth-child(even) { background: var(--steel); }
+    .slide-meta {
+      display: flex;
+      justify-content: space-between;
+      gap: 20px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--line);
+      color: var(--muted);
+      font-size: .82em;
+      font-weight: 600;
+    }
+    .slide-body { padding-top: clamp(18px, 2.4vh, 32px); }
+    .slide-title { max-width: 25ch; }
+    .lead { max-width: 62ch; font-size: 1.16em; color: var(--muted); }
+    .context { color: var(--teal); font-weight: 700; margin-bottom: 10px; }
+    .slide-footer {
+      margin-top: 22px;
+      padding-top: 12px;
+      border-top: 1px solid var(--line);
+      color: var(--muted);
+      font-size: .82em;
+    }
+    .grid-2, .grid-3, .role-layout, .cover-grid, .results-grid, .demo-layout {
+      display: grid;
+      gap: clamp(18px, 2.3vw, 38px);
+      align-items: start;
+    }
+    .grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .split-wide { grid-template-columns: minmax(0, .82fr) minmax(0, 1.18fr); }
+    .panel {
+      padding: 20px 22px;
+      background: var(--white);
+      border-left: 5px solid var(--teal);
+      border-radius: 0 10px 10px 0;
+    }
+    .panel.amber { border-left-color: var(--amber); }
+    .panel.ink { border-left-color: var(--ink); }
+    .panel > :last-child { margin-bottom: 0; }
+    .plain-section { border-top: 3px solid var(--ink); padding-top: 14px; }
+    .rule-list { list-style: none; padding: 0; }
+    .rule-list li { padding: 8px 0; border-bottom: 1px solid var(--line); }
+    .rule-list li:last-child { border-bottom: 0; }
+    .rule-list li::before {
+      content: "";
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      margin-right: 10px;
+      background: var(--teal);
+    }
+    .limit {
+      padding: 14px 18px;
+      background: #fff7e7;
+      border-left: 5px solid var(--amber);
+    }
+    .note { color: var(--muted); font-size: .9em; }
+    .tags { display: flex; flex-wrap: wrap; gap: 8px; padding: 0; list-style: none; }
+    .tags li { margin: 0; padding: 5px 10px; border: 1px solid var(--line); background: var(--white); }
+    .stat {
+      display: inline-flex;
+      flex-direction: column;
+      min-width: 110px;
+      padding: 10px 16px;
+      border-left: 4px solid var(--teal);
+      background: var(--white);
+    }
+    .stat strong { font-size: 2em; line-height: 1; letter-spacing: -.04em; }
+    .stat span { margin-top: 5px; color: var(--muted); font-size: .78em; }
+    .stat-row { display: flex; flex-wrap: wrap; gap: 12px; }
+    .route {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr auto 1fr;
+      gap: 12px;
+      align-items: center;
+      margin: 18px 0;
+    }
+    .route-step { padding: 15px; background: var(--white); border-top: 4px solid var(--teal); }
+    .route-step strong { display: block; margin-bottom: 5px; }
+    .route-arrow { color: var(--teal); font-size: 1.5em; }
+    .process { list-style: none; padding: 0; counter-reset: step; }
+    .process li {
+      counter-increment: step;
+      position: relative;
+      padding: 10px 0 10px 46px;
+      border-bottom: 1px solid var(--line);
+    }
+    .process li::before {
+      content: counter(step);
+      position: absolute;
+      left: 0;
+      top: 9px;
+      width: 30px;
+      height: 30px;
+      display: grid;
+      place-items: center;
+      color: var(--white);
+      background: var(--teal);
+      font-weight: 700;
+    }
+    .data-table { width: 100%; border-collapse: collapse; background: var(--white); }
+    .data-table th, .data-table td { padding: 9px 11px; border-bottom: 1px solid var(--line); text-align: left; }
+    .data-table th { color: var(--muted); font-size: .82em; font-weight: 600; }
+    .data-table td:last-child, .data-table th:last-child { text-align: right; }
+    .role-layout { grid-template-columns: minmax(220px, .72fr) minmax(0, 1.75fr); }
+    .role-identity { border-top: 8px solid var(--teal); padding-top: 16px; }
+    .role-identity h2 { font-size: clamp(36px, 4vw, 66px); }
+    .role-mark { display: block; color: var(--teal); font-weight: 700; margin-bottom: 10px; }
+    .role-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 24px; }
+    .role-actions .wide { grid-column: 1 / -1; }
+    .role-actions h3 { padding-bottom: 8px; border-bottom: 2px solid var(--teal); }
+    .role-actions ul { font-size: .94em; }
+    .role-limit { margin-top: 20px; }
+    .timeline { list-style: none; padding: 0 0 0 22px; border-left: 3px solid var(--teal); }
+    .timeline li { position: relative; padding: 0 0 12px 12px; margin: 0; }
+    .timeline li::before {
+      content: "";
+      position: absolute;
+      width: 11px;
+      height: 11px;
+      left: -30px;
+      top: 6px;
+      background: var(--paper);
+      border: 3px solid var(--teal);
+      border-radius: 50%;
+    }
+    .timeline time { display: block; color: var(--teal); font-weight: 700; }
+    .priority { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .priority span { padding: 7px 10px; background: var(--white); border-bottom: 3px solid var(--teal); }
+    .cover {
+      color: var(--white);
+      background: var(--ink);
+    }
+    .cover .slide-meta { color: #b9ccd5; border-color: #36586b; }
+    .cover .slide-footer { color: #b9ccd5; border-color: #36586b; }
+    .cover .lead { color: #d6e4e9; }
+    .cover-grid { grid-template-columns: minmax(0, 1.08fr) minmax(300px, .92fr); align-items: center; min-height: 68vh; }
+    .cover-value { max-width: 48ch; padding-left: 18px; border-left: 5px solid var(--amber); font-size: 1.12em; }
+    .container-door {
+      position: relative;
+      min-height: 410px;
+      padding: 54px 42px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      color: var(--ink);
+      background: repeating-linear-gradient(90deg, #d6e4e9 0, #d6e4e9 34px, #b8cdd5 35px, #b8cdd5 42px);
+      border: 12px solid #8ba7b3;
+      box-shadow: 18px 18px 0 #0a2231;
+    }
+    .container-door::before, .container-door::after {
+      content: "";
+      position: absolute;
+      top: 16px;
+      bottom: 16px;
+      width: 9px;
+      background: var(--ink);
+    }
+    .container-door::before { left: 22%; }
+    .container-door::after { right: 22%; }
+    .container-code { position: relative; z-index: 1; font-size: clamp(26px, 3vw, 48px); font-weight: 800; letter-spacing: .02em; line-height: 1.25; }
+    .container-caption { position: relative; z-index: 1; max-width: 16ch; padding: 8px 10px; background: var(--amber); font-weight: 700; }
+    .door-label { position: relative; z-index: 1; align-self: flex-end; padding: 6px 9px; background: var(--paper); font-size: .76em; }
+    .results-grid { grid-template-columns: .85fr 1.15fr; }
+    .big-proof { padding: 20px 0; border-top: 8px solid var(--teal); }
+    .big-proof strong { display: block; font-size: clamp(60px, 7vw, 110px); line-height: .95; letter-spacing: -.06em; }
+    .big-proof span { display: block; margin-top: 12px; font-size: 1.05em; }
+    .demo-layout { grid-template-columns: minmax(0, 1.12fr) minmax(0, .88fr); }
+    .demo-steps { list-style: none; padding: 0; counter-reset: demo; }
+    .demo-steps li { counter-increment: demo; position: relative; padding: 8px 0 8px 40px; margin: 0; border-bottom: 1px solid var(--line); }
+    .demo-steps li::before { content: counter(demo); position: absolute; left: 0; top: 9px; color: var(--teal); font-size: 1.3em; font-weight: 800; }
+    .command {
+      padding: 14px 16px;
+      color: #e7f0f3;
+      background: var(--ink);
+      border-left: 5px solid var(--amber);
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      font-size: .78em;
+    }
+    .roadmap { border-top: 5px solid var(--amber); padding-top: 14px; }
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+    .deck-controls { display: none; }
+    .js { overflow: hidden; }
+    .js .slide { display: none; width: 100%; max-width: none; height: 100svh; min-height: 0; margin: 0; }
+    .js .slide.active { display: flex; flex-direction: column; }
+    .js .slide-body { flex: 1; min-height: 0; overflow: auto; padding-right: 5px; }
+    .js .slide-footer { flex: 0 0 auto; }
+    .js .deck-controls {
+      position: fixed;
+      z-index: 20;
+      left: 50%;
+      bottom: 16px;
+      transform: translateX(-50%);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px;
+      background: var(--white);
+      border: 1px solid var(--line);
+      box-shadow: 0 8px 24px rgba(16, 45, 63, .18);
+    }
+    .deck-controls button {
+      min-height: 44px;
+      padding: 9px 18px;
+      color: var(--white);
+      background: var(--ink);
+      border: 0;
+      cursor: pointer;
+    }
+    .deck-controls button:hover { background: #1b4861; }
+    .deck-controls button:disabled { opacity: .42; cursor: default; }
+    .deck-controls .print-button { color: var(--ink); background: var(--steel); }
+    .deck-counter { min-width: 72px; text-align: center; font-weight: 700; }
+    .deck-progress { position: fixed; z-index: 21; left: 0; right: 0; bottom: 0; height: 5px; background: var(--line); }
+    .deck-progress span { display: block; width: 8.333%; height: 100%; background: var(--teal); transition: width .18s ease; }
+    .noscript { padding: 16px; text-align: center; background: #fff7e7; }
+    @media (max-width: 850px) {
+      .grid-2, .grid-3, .role-layout, .cover-grid, .results-grid, .demo-layout, .split-wide { grid-template-columns: 1fr; }
+      .cover-grid { min-height: 0; }
+      .container-door { min-height: 250px; }
+      .role-actions { grid-template-columns: 1fr; }
+      .role-actions .wide { grid-column: auto; }
+      .route { grid-template-columns: 1fr; }
+      .route-arrow { transform: rotate(90deg); text-align: center; }
+      .slide { padding: 20px 20px 96px; }
+      .deck-controls { bottom: 10px; width: calc(100% - 20px); justify-content: center; }
+      .deck-controls button { padding: 9px 12px; }
+      .deck-controls .print-button { padding: 9px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { scroll-behavior: auto !important; transition: none !important; }
+    }
+    @page { size: A4 landscape; margin: 0; }
+    @media print {
+      html, body { background: var(--white); }
+      body { font-size: 10.5pt; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+      .slide, .js .slide, .js .slide.active {
+        display: flex !important;
+        flex-direction: column;
+        width: 297mm;
+        max-width: none;
+        height: 210mm;
+        min-height: 210mm;
+        margin: 0;
+        padding: 11mm 14mm 12mm;
+        overflow: hidden;
+        break-after: page;
+        page-break-after: always;
+      }
+      .slide:last-child { break-after: auto; page-break-after: auto; }
+      .slide-body, .js .slide-body { flex: 1; min-height: 0; overflow: visible; padding-top: 4mm; }
+      .slide-title { font-size: 28pt; }
+      h3 { font-size: 14pt; }
+      .slide-footer { margin-top: 3mm; padding-top: 2mm; }
+      .cover-grid { min-height: 0; flex: 1; }
+      .container-door { min-height: 125mm; box-shadow: none; }
+      .deck-controls, .deck-progress, .noscript { display: none !important; }
+      .panel { padding: 12px 15px; }
+      .role-layout { grid-template-columns: .72fr 1.75fr; }
+      .role-actions { gap: 10px 18px; }
+      .role-actions ul { font-size: 9.2pt; }
+      .role-limit { margin-top: 10px; }
+      .data-table th, .data-table td { padding: 6px 8px; }
+      .command { font-size: 8pt; }
+    }
+  </style>
+</head>
+<body>
+  <noscript><p class="noscript">Все слайды доступны ниже. Для показа с кнопками включите локальный JavaScript; печать доступна через меню браузера.</p></noscript>
+  <main id="deck" aria-label="Презентация проекта «Где мой контейнер?»">
+    <section class="slide cover" id="slide-1" data-title="Титульный слайд" tabindex="-1">
+      <header class="slide-meta"><span>01 / 12</span><span>Локальное демо · синтетические данные</span></header>
+      <div class="slide-body cover-grid">
+        <div>
+          <p class="context" style="color: var(--amber)">Учёт жизненного цикла контейнера</p>
+          <h1>Где мой<br>контейнер?</h1>
+          <p class="lead">От проверенной строки Excel до рейса, аренды, осмотра, ремонта, начисления и счёта — в одном рабочем контуре.</p>
+          <p class="cover-value">Ключевая ценность: место, состояние и финансовый результат объясняются одной неизменяемой историей событий.</p>
+        </div>
+        <div class="container-door" role="img" aria-label="Стилизованная дверь контейнера CSQU3054383">
+          <span class="door-label">ISO 6346 · проверка пройдена</span>
+          <span class="container-code mono">CSQU<br>3054383</span>
+          <span class="container-caption">Один номер.<br>Вся история.</span>
+        </div>
+      </div>
+      <footer class="slide-footer">FastAPI + SQLite + Jinja2 · четыре роли · локальные CSS и JS · без внешних облачных API</footer>
+    </section>
+
+    <section class="slide" id="slide-2" data-title="Проблема и архитектура" tabindex="-1">
+      <header class="slide-meta"><span>02 / 12</span><span>Проблема и архитектура</span></header>
+      <div class="slide-body">
+        <h2 class="slide-title">Где теряются Excel и чаты</h2>
+        <div class="grid-2 split-wide">
+          <div>
+            <ul class="rule-list">
+              <li>Разные копии файла расходятся, а сообщение не задаёт единый срез времени.</li>
+              <li>Опечатка в контрольной цифре и повторный номер становятся лишними карточками.</li>
+              <li>Возврат, дефект, ремонт и начисление сложно сверить без общей хронологии.</li>
+              <li>Ручные суммы и повторная отправка формы плохо объяснимы при проверке.</li>
+            </ul>
+          </div>
+          <div>
+            <div class="route" aria-label="Архитектура приложения">
+              <div class="route-step"><strong>Браузер</strong>Обычные формы, поиск, печать</div>
+              <span class="route-arrow" aria-hidden="true">→</span>
+              <div class="route-step"><strong>FastAPI + Jinja2</strong>Роли, CSRF, серверные правила</div>
+              <span class="route-arrow" aria-hidden="true">→</span>
+              <div class="route-step"><strong>SQLite</strong>События, расчёты, документы</div>
+            </div>
+            <p class="note">Один процесс Uvicorn, PRG после записи, фото вне публичной статики. LLM, CDN и телеметрия не используются.</p>
+          </div>
+        </div>
+        <div class="grid-3" style="margin-top: 22px">
+          <div class="panel"><h3>Неизменяемый журнал</h3><p><code>events</code> хранит автора, время, причину и данные. Триггеры запрещают UPDATE и DELETE.</p></div>
+          <div class="panel amber"><h3>Деньги без float</h3><p>Ввод разбирается через <code>Decimal</code> из строки; суммы хранятся целыми копейками и фиксируются при возврате.</p></div>
+          <div class="panel ink"><h3>Повтор без дублей</h3><p><code>request_key</code> и ключи счетов обеспечивают идемпотентность. Записи операции проходят в общей транзакции.</p></div>
+        </div>
+      </div>
+      <footer class="slide-footer">Результат: воспроизводимая система, которую можно проверить локально и без доступа к внешним сервисам.</footer>
+    </section>
+
+    <section class="slide" id="slide-3" data-title="Импорт и валидация" tabindex="-1">
+      <header class="slide-meta"><span>03 / 12</span><span>Импорт и валидация данных</span></header>
+      <div class="slide-body">
+        <h2 class="slide-title">Ошибочная строка не попадает в парк</h2>
+        <div class="grid-2 split-wide">
+          <div>
+            <ol class="process">
+              <li><strong>Безопасное чтение XLSX.</strong> До 5 МиБ, проверка ZIP, лимит 50 МиБ после распаковки, макросы запрещены, формулы не выполняются.</li>
+              <li><strong>Нормализация и ISO 6346.</strong> Пробелы и ASCII-дефис удаляются; проверяются формат, категория U и контрольная цифра.</li>
+              <li><strong>Предпросмотр до записи.</strong> <code>CHECK_DIGIT</code> показывает ожидаемую цифру, <code>DUPLICATE</code> — первую координату.</li>
+              <li><strong>Подтверждение владельцем.</strong> Повторная сверка в транзакции; повтор пакета создаёт 0 новых карточек.</li>
+            </ol>
+          </div>
+          <div>
+            <div class="panel ink">
+              <h3>Контрольная цифра</h3>
+              <p>Буквы получают значения 10–38 без 11, 22, 33. Первые десять значений взвешиваются <code>2**i</code>, затем применяются <code>% 11</code> и <code>% 10</code>.</p>
+              <p><code>CSQU3054383</code> — принят; изменение последней цифры отклоняется.</p>
+            </div>
+            <div class="stat-row" style="margin-top: 16px">
+              <div class="stat"><strong>8 / 1 / 1</strong><span>demo.xlsx: OK / CHECK_DIGIT / DUPLICATE</span></div>
+              <div class="stat"><strong>32 → 30</strong><span>jury.xlsx: строки → карточки</span></div>
+            </div>
+          </div>
+        </div>
+        <div class="grid-2" style="margin-top: 20px">
+          <div class="plain-section"><h3>Файл для жюри</h3><p><code>python -m tools.jury</code> создаёт <code>fixtures/jury.xlsx</code>: 30 корректных уникальных номеров, один неверный контрольный разряд и один дубль. Предпросмотр: 30 OK / 1 / 1; подтверждение на чистой базе: 30 карточек.</p></div>
+          <div class="plain-section"><h3>Профиль книги клиента</h3><p>Строгие имена листов и шапки, повторные блоки, конфликты типов и причины пропусков. Книга даёт только кандидатов в реестр: история, аренда, начисления и ремонты автоматически не проводятся.</p></div>
+        </div>
+      </div>
+      <footer class="slide-footer">До подтверждения парк пуст. Реестр, события, книга оборудования и книга клиента имеют отдельные правила.</footer>
+    </section>
+
+    <section class="slide" id="slide-4" data-title="Роль: Диспетчер" tabindex="-1">
+      <header class="slide-meta"><span>04 / 12</span><span>Роль: Диспетчер</span></header>
+      <div class="slide-body role-layout">
+        <aside class="role-identity">
+          <span class="role-mark">Операционный ввод</span>
+          <h2>Диспетчер</h2>
+          <p class="lead">Превращает Excel в проверенный реестр и ведёт движение контейнера.</p>
+          <h3>Видит разделы</h3>
+          <ul class="tags" aria-label="Разделы диспетчера">
+            <li>Дашборд</li><li>Контейнеры</li><li>Сводка</li><li>Импорт</li><li>Осмотры и фото</li>
+          </ul>
+          <p class="note" style="margin-top: 16px">Поиск по номеру, история до/после, фильтры терминала, статуса, загрузки и рейса.</p>
+        </aside>
+        <div>
+          <div class="role-actions">
+            <section>
+              <h3>Импорт Excel</h3>
+              <ul>
+                <li>Выбирает реестр или рабочую книгу.</li>
+                <li>«Предпросмотр» показывает ошибки и дубли.</li>
+                <li>«Подтвердить импорт» создаёт только корректные новые карточки.</li>
+              </ul>
+            </section>
+            <section>
+              <h3>Движения в карточке</h3>
+              <ul>
+                <li>«Записать прибытие»: терминал, загрузка, состояние.</li>
+                <li>«Назначить рейс» и «Снять назначение».</li>
+                <li>«Изменить загрузку».</li>
+              </ul>
+            </section>
+            <section>
+              <h3>Групповые операции</h3>
+              <ul>
+                <li>Отмечает несколько контейнеров на доске.</li>
+                <li>Назначает общий рейс или регистрирует прибытие.</li>
+                <li>Видит отдельно записанные и отклонённые строки.</li>
+              </ul>
+            </section>
+            <section>
+              <h3>Контроль и просмотр</h3>
+              <ul>
+                <li>Открывает защищённые фото дефектов.</li>
+                <li>Раскрывает счётчики сводки до событий.</li>
+                <li>Экспортирует реестр и сводку без финансовых строк.</li>
+              </ul>
+            </section>
+          </div>
+          <p class="limit role-limit"><strong>Граница роли:</strong> формы аренды, осмотра и ремонта, финансовые суммы, документы и счета недоступны. Ограничения действуют в HTML, JSON и на прямых маршрутах.</p>
+        </div>
+      </div>
+      <footer class="slide-footer">Диспетчер не может подменить вид события через POST: сервер принимает только ARRIVED, ASSIGNED, UNASSIGNED и LOAD_SET.</footer>
+    </section>
+
+    <section class="slide" id="slide-5" data-title="Роль: Менеджер" tabindex="-1">
+      <header class="slide-meta"><span>05 / 12</span><span>Роль: Менеджер</span></header>
+      <div class="slide-body role-layout">
+        <aside class="role-identity">
+          <span class="role-mark">Аренда и расчёт</span>
+          <h2>Менеджер</h2>
+          <p class="lead">Оформляет выдачу и возврат, проверяет объяснимое начисление.</p>
+          <h3>Видит разделы</h3>
+          <ul class="tags" aria-label="Разделы менеджера">
+            <li>Дашборд</li><li>Контейнеры</li><li>Сводка</li><li>Финансы</li><li>Документы</li>
+          </ul>
+          <div class="panel amber" style="margin-top: 18px"><strong>Эталон аренды</strong><br>5 календарных дней − 2 льготных = 3 платных<br><span class="mono">3 × 1500 = 4500 руб.</span></div>
+        </aside>
+        <div>
+          <div class="role-actions">
+            <section>
+              <h3>Выдача в аренду</h3>
+              <ul>
+                <li>Указывает арендатора, московское время, ставку и льготные дни.</li>
+                <li>Ставка разбирается через <code>Decimal</code>: точка или запятая, максимум два знака.</li>
+                <li>Выдача сохраняет назначенный рейс; повреждённый или ремонтируемый контейнер не выдаётся.</li>
+              </ul>
+            </section>
+            <section>
+              <h3>Возврат и начисление</h3>
+              <ul>
+                <li>«Принять возврат» закрывает аренду и рейс.</li>
+                <li>В той же транзакции создаётся начисление по событию ISSUED и RETURNED.</li>
+                <li>Сумма фиксируется и задним числом не пересчитывается.</li>
+              </ul>
+            </section>
+            <section>
+              <h3>Финансовые детали</h3>
+              <ul>
+                <li>Видит дни, льготу, ставку, сумму и стоимость ремонта.</li>
+                <li>Открывает акт аренды, акт ремонта и акт сверки.</li>
+                <li>Использует печать/PDF браузера.</li>
+              </ul>
+            </section>
+            <section>
+              <h3>Экспорт</h3>
+              <ul>
+                <li>Скачивает реестр и сводку в CSV/XLSX с текущими фильтрами.</li>
+                <li>Финансовые строки сводки и акт сверки доступны его роли.</li>
+                <li>Опасные начала ячеек нейтрализуются при экспорте.</li>
+              </ul>
+            </section>
+          </div>
+          <p class="limit role-limit"><strong>Дефект во время аренды:</strong> терминал фиксирует его внеплановым осмотром, но начать ремонт можно только после возврата менеджером более поздним событием.</p>
+        </div>
+      </div>
+      <footer class="slide-footer">Менеджер не импортирует реестр, не вводит движения, не проводит осмотр и не открывает защищённые фото.</footer>
+    </section>
+
+    <section class="slide" id="slide-6" data-title="Роль: Сотрудник терминала" tabindex="-1">
+      <header class="slide-meta"><span>06 / 12</span><span>Роль: Сотрудник терминала</span></header>
+      <div class="slide-body role-layout">
+        <aside class="role-identity" style="border-top-color: var(--amber)">
+          <span class="role-mark" style="color: #8a5b00">Состояние оборудования</span>
+          <h2>Терминал</h2>
+          <p class="lead">Фиксирует факт осмотра и проводит ремонт от дефекта до завершения.</p>
+          <h3>Видит разделы</h3>
+          <ul class="tags" aria-label="Разделы терминала">
+            <li>Дашборд</li><li>Контейнеры</li><li>Сводка</li><li>Осмотр</li><li>Фото</li>
+          </ul>
+          <p class="note" style="margin-top: 16px">Осмотр без дефекта тоже сохраняется и показывается как «Без повреждений».</p>
+        </aside>
+        <div>
+          <div class="role-actions">
+            <section>
+              <h3>Осмотр с доказательством</h3>
+              <ul>
+                <li>«Записать осмотр»: время, описание, отметка повреждения.</li>
+                <li>При дефекте описание и фото обязательны.</li>
+                <li>JPEG/PNG до 5 МиБ и 16 Мп; MIME и содержимое проверяются.</li>
+              </ul>
+            </section>
+            <section>
+              <h3>Ремонт</h3>
+              <ul>
+                <li>«Начать ремонт»: подрядчик, событие REPAIR_STARTED.</li>
+                <li>«Завершить ремонт»: стоимость, событие REPAIR_FINISHED.</li>
+                <li>Состояния: повреждён → в ремонте → исправен.</li>
+              </ul>
+            </section>
+            <section class="wide">
+              <h3>Внеплановый осмотр — f2fcdd9</h3>
+              <div class="grid-2">
+                <p><strong>Простой или работа с рейсом.</strong> После прибытия терминал может сразу провести осмотр и открыть ремонт. Возврат не требуется, потому что открытой аренды нет.</p>
+                <p><strong>Открытая аренда.</strong> Осмотр и фото доступны сразу. Ремонт блокируется до возврата менеджером; карточка подсказывает следующий шаг.</p>
+              </div>
+            </section>
+          </div>
+          <p class="limit role-limit"><strong>Фото и границы:</strong> EXIF используется для поворота, затем файл перекодируется без метаданных, получает UUID-имя и хранится вне <code>static</code>. Терминал вводит затраты при завершении, но разделы финансов и счетов, суммы в карточке и операционные формы других ролей ему закрыты.</p>
+        </div>
+      </div>
+      <footer class="slide-footer">HEIC нужно предварительно сохранить как JPEG. Прямые URL финансов, документов и чужих операций проверяются сервером.</footer>
+    </section>
+
+    <section class="slide" id="slide-7" data-title="Роль: Бухгалтер" tabindex="-1">
+      <header class="slide-meta"><span>07 / 12</span><span>Роль: Бухгалтер</span></header>
+      <div class="slide-body role-layout">
+        <aside class="role-identity">
+          <span class="role-mark">Документы и обмен</span>
+          <h2>Бухгалтер</h2>
+          <p class="lead">Проверяет начисления, формирует документы и управляет локальным обменом.</p>
+          <h3>Видит разделы</h3>
+          <ul class="tags" aria-label="Разделы бухгалтера">
+            <li>Дашборд</li><li>Сводка</li><li>Финансы</li><li>Документы</li><li>Интеграции</li>
+          </ul>
+          <div class="stat" style="margin-top: 18px"><strong>DEMO-0001</strong><span>первый счёт на чистой базе</span></div>
+        </aside>
+        <div>
+          <div class="role-actions">
+            <section>
+              <h3>Начисления и документы</h3>
+              <ul>
+                <li>Проверяет расшифровку дней, ставки и суммы.</li>
+                <li>Открывает акты, счёт и акт сверки по арендатору.</li>
+                <li>Экспортирует реестр/сводку и печатает документы в PDF через браузер.</li>
+              </ul>
+            </section>
+            <section>
+              <h3>Локальная «1С:Фреш»</h3>
+              <ul>
+                <li>«Отправить» вызывает POST с <code>Idempotency-Key</code> и CSRF.</li>
+                <li>«Обновить статус» вызывает GET по номеру счёта.</li>
+                <li>Тело сверяется с начислением: контейнер, копейки, RUB.</li>
+              </ul>
+            </section>
+            <section class="wide">
+              <h3>Один счёт и понятный сбой</h3>
+              <p>Уникальные <code>charge_id</code>, ключ и номер не дают создать двойной счёт. Повтор с тем же телом возвращает прежний результат даже после тайм-аута или перезапуска; другой payload получает 409. Некорректный JSON, неожиданные поля и тайм-аут сохраняются как ошибка обмена. БД-транзакция не удерживается во время HTTP-запроса.</p>
+            </section>
+          </div>
+          <p class="limit role-limit"><strong>Граница роли:</strong> бухгалтер не видит фото и не получает формы импорта, движений, аренды, осмотра или ремонта. Прямые маршруты и mock API проверяют роль независимо от скрытых кнопок.</p>
+        </div>
+      </div>
+      <footer class="slide-footer">«1С:Фреш» и «Контур.Диадок» явно подписаны как локальные двусторонние заглушки, а не внешние сервисы.</footer>
+    </section>
+
+    <section class="slide" id="slide-8" data-title="Сводка, as_of и таймлайн" tabindex="-1">
+      <header class="slide-meta"><span>08 / 12</span><span>Сводка, as_of и таймлайн</span></header>
+      <div class="slide-body">
+        <h2 class="slide-title">Один срез для доски, карточки и сводки</h2>
+        <div class="grid-2 split-wide">
+          <div>
+            <div class="panel ink">
+              <h3><code>reduce(events, as_of)</code></h3>
+              <p>События сортируются по <code>occurred_at, id</code>. Будущее относительно T не входит в проекцию; параллельного поля текущего статуса в <code>containers</code> нет.</p>
+              <p>Расходы считаются по REPAIR_FINISHED в интервале <code>[начало, конец)</code>, один раз на ремонт. Счётчики раскрываются до номеров и событий.</p>
+            </div>
+            <h3 style="margin-top: 18px">Как читать состояния</h3>
+            <ul class="rule-list">
+              <li><strong>Ремонт:</strong> есть открытый ремонт; приоритет выше остальных.</li>
+              <li><strong>Работа:</strong> назначен рейс или открыта аренда.</li>
+              <li><strong>Повреждён:</strong> дефект зафиксирован вне работы и ремонта.</li>
+              <li><strong>Простой:</strong> известен терминал, контейнер исправен, нет рейса, аренды и ремонта.</li>
+              <li><strong>Без данных:</strong> операционных сведений на выбранный момент ещё нет.</li>
+            </ul>
+          </div>
+          <div>
+            <h3>Таймлайн CSQU3054383</h3>
+            <ol class="timeline">
+              <li><time>01.12 · 08:00</time>Прибытие: Терминал Север, порожний, исправен.</li>
+              <li><time>01.12 · 08:10</time>Рейс TR-204 → работа.</li>
+              <li><time>01.12 · 09:00</time>Аренда ООО «Демо»; рейс сохраняется.</li>
+              <li><time>05.12 · 10:00</time>Возврат; рейс закрыт, начисление 4500 руб.</li>
+              <li><time>05.12 · 10:10</time>Осмотр с фото: вмятина двери → повреждён.</li>
+              <li><time>05.12 · 10:20</time>ДемоСервис начинает ремонт.</li>
+              <li><time>05.12 · 11:00</time>Ремонт завершён за 3200 руб. → исправен, простой.</li>
+            </ol>
+            <div class="priority" aria-label="Приоритет групп сводки"><span>Ремонт</span>→<span>Работа</span>→<span>Повреждён</span>→<span>Простой</span>→<span>Прочие / нет данных</span></div>
+          </div>
+        </div>
+      </div>
+      <footer class="slide-footer">Сумма групп равна парку на T. Одинаковая проекция исключает расхождение интерфейсов при смене момента среза.</footer>
+    </section>
+
+    <section class="slide" id="slide-9" data-title="Безопасность и надёжность" tabindex="-1">
+      <header class="slide-meta"><span>09 / 12</span><span>Безопасность и надёжность</span></header>
+      <div class="slide-body">
+        <h2 class="slide-title">Правила проверяет сервер</h2>
+        <div class="grid-3">
+          <div class="panel">
+            <h3>Сессия и пароль</h3>
+            <ul>
+              <li>Случайный токен сессии хранится как хеш; cookie — HttpOnly и SameSite=Lax.</li>
+              <li>Пароль защищён <code>scrypt</code> с солью; срок сессии — 12 часов.</li>
+              <li>Каждая запись требует CSRF; выход завершает серверную сессию.</li>
+            </ul>
+          </div>
+          <div class="panel amber">
+            <h3>Роли и файлы</h3>
+            <ul>
+              <li>Права действуют на HTML, JSON, истории и прямых URL.</li>
+              <li>Финансы открыты менеджеру и бухгалтеру; фото — диспетчеру и терминалу.</li>
+              <li>Фото проверяется Pillow, лишается EXIF и не лежит в публичной статике.</li>
+            </ul>
+          </div>
+          <div class="panel ink">
+            <h3>Целостность операций</h3>
+            <ul>
+              <li><code>BEGIN IMMEDIATE</code>, общие транзакции и rollback при ошибке.</li>
+              <li>Уникальные ключи идемпотентности; другой payload с тем же ключом даёт 409.</li>
+              <li>Прошлые события не изменяются; поздний ввод отклоняется с объяснением.</li>
+            </ul>
+          </div>
+        </div>
+        <div class="grid-2" style="margin-top: 22px">
+          <section class="plain-section">
+            <h3>Таблицы и экспорт</h3>
+            <p>XLSX проходит проверку ZIP, лимиты размера, строк и колонок; макросы запрещены, формулы не выполняются. В CSV/XLSX строки, начинающиеся после пробелов с <code>=</code>, <code>+</code>, <code>-</code> или <code>@</code>, получают безопасный префикс. CSV сохраняется в UTF-8 с BOM.</p>
+          </section>
+          <section class="plain-section">
+            <h3>Ответы mock API</h3>
+            <p>Тайм-аут, битый JSON и неожиданный статус или состав ответа превращаются в сохранённую ошибку обмена. Повтор использует прежний ключ; HTTP-запрос выполняется после закрытия транзакции БД. Для внешнего показа настраиваются точные хосты и origins, Secure-cookie и доверенный proxy.</p>
+          </section>
+        </div>
+        <p class="limit" style="margin-top: 20px"><strong>Защита в глубину:</strong> скрытая кнопка не считается проверкой прав. Сервер заново проверяет сессию, CSRF, роль, данные формы и допустимость перехода.</p>
+      </div>
+      <footer class="slide-footer">Секреты, тела запросов, исходные заметки Excel и персональные данные не выводятся в журналы.</footer>
+    </section>
+
+    <section class="slide" id="slide-10" data-title="Результаты и цифры качества" tabindex="-1">
+      <header class="slide-meta"><span>10 / 12</span><span>Результаты проверки</span></header>
+      <div class="slide-body results-grid">
+        <div>
+          <div class="big-proof"><strong>318</strong><span>зелёных тестов на исходном HEAD <code>f2fcdd9</code></span></div>
+          <div class="stat-row">
+            <div class="stat"><strong>100%</strong><span>совпадение с эталоном у системы</span></div>
+            <div class="stat"><strong>0</strong><span>тихих ошибок у системы</span></div>
+          </div>
+          <p class="note" style="margin-top: 16px">Простой regex на том же эталоне: 80% и 2 тихие ошибки — принял неверную контрольную цифру и дубль.</p>
+        </div>
+        <div>
+          <table class="data-table">
+            <thead><tr><th>Набор и подход</th><th>Точность</th><th>Тихие</th><th>Время, с</th></tr></thead>
+            <tbody>
+              <tr><td>10 строк · ISO + дубли</td><td>100% · 10/10</td><td>0</td><td>0.457</td></tr>
+              <tr><td>10 строк · простой regex</td><td>80% · 8/10</td><td>2</td><td>0.003</td></tr>
+              <tr><td>1000 корректных · ISO + дубли</td><td>100%</td><td>0</td><td>0.452</td></tr>
+              <tr><td>1000 корректных · regex</td><td>100%</td><td>0</td><td>0.031</td></tr>
+            </tbody>
+          </table>
+          <p class="note">Время — результат конкретного прогона. Наборы синтетические; токены приложения неприменимы, потому что LLM не вызывается.</p>
+        </div>
+        <div class="wide" style="grid-column: 1 / -1">
+          <div class="plain-section">
+            <h3>Чистый архив ContainerSubmission.zip</h3>
+            <div class="grid-3">
+              <p><strong>Состав.</strong> Собран из HEAD через <code>git archive</code>; БД, фото, XLSX, пароли и <code>var/</code> не входят.</p>
+              <p><strong>Установка.</strong> В отдельной папке созданы <code>.venv</code> и данные, зависимости установлены из <code>requirements.lock</code>.</p>
+              <p><strong>Приёмка.</strong> Генераторы и аккаунты отработали, полный pytest зелёный; Uvicorn ответил на <code>/health</code> и <code>/login</code>.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+      <footer class="slide-footer">Воспроизведение: python -m tools.sample, python -m tools.eval; отдельно python -m tools.eval --large.</footer>
+    </section>
+
+    <section class="slide" id="slide-11" data-title="Живое демо и запуск" tabindex="-1">
+      <header class="slide-meta"><span>11 / 12</span><span>Живое демо и запуск</span></header>
+      <div class="slide-body demo-layout">
+        <div>
+          <h2>Пять шагов на CSQU3054383</h2>
+          <ol class="demo-steps">
+            <li><strong>Диспетчер:</strong> «Импорт реестра» → demo.xlsx → «Предпросмотр» → «Подтвердить импорт». Ожидание: 8 OK / 1 / 1, затем 8 карточек.</li>
+            <li><strong>Диспетчер:</strong> прибытие 01.12 в 08:00, Терминал Север; рейс TR-204 в 08:10.</li>
+            <li><strong>Менеджер:</strong> выдача в 09:00, ООО «Демо», 1500.00, 2 льготных дня; возврат 05.12 в 10:00 → 4500 руб.</li>
+            <li><strong>Терминал:</strong> дефект и фото в 10:10; ДемоСервис в 10:20; завершение в 11:00 за 3200.00 руб.</li>
+            <li><strong>Бухгалтер:</strong> «Отправить» и «Обновить статус» → DEMO-0001, issued; сводка показывает простой и ремонт 3200 руб.</li>
+          </ol>
+          <p class="limit" style="margin-top: 14px"><strong>Файл жюри:</strong> <code>python -m tools.jury</code>, затем загрузить <code>fixtures/jury.xlsx</code> на отдельной чистой базе. Предпросмотр 32 строк: 30 OK / 1 CHECK_DIGIT / 1 DUPLICATE; подтверждение создаёт 30 карточек.</p>
+        </div>
+        <div>
+          <h3>Локальный запуск в PowerShell</h3>
+          <pre class="command">py -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.lock
+.\.venv\Scripts\python.exe -m tools.accounts
+.\.venv\Scripts\python.exe -m tools.sample
+.\.venv\Scripts\python.exe -m tools.jury
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000</pre>
+          <p class="note">Проверить <code>/health</code> → <code>{"ok":true}</code>, затем открыть <code>/login</code>. Пароли созданы только в локальном var/accounts.txt.</p>
+          <div class="plain-section" style="margin-top: 16px">
+            <h3>Спейс + бэк через HTTPS-туннель</h3>
+            <ul>
+              <li><code>APP_ALLOWED_HOSTS</code> содержит точный внешний хост; <code>APP_COOKIE_SECURE=1</code> включает Secure-cookie.</li>
+              <li>Рекомендуемый путь — один origin: Спейс проксирует все пути на туннель.</li>
+              <li>Для отдельного origin фронта задаётся точный <code>APP_ALLOWED_ORIGINS</code>; fetch использует credentials и CSRF. Такой путь проверяется в выбранном браузере.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+      <footer class="slide-footer">Подробные команды и отдельная ветка внепланового осмотра — в README и docs/jury_guide.md. Все примеры используют синтетику.</footer>
+    </section>
+
+    <section class="slide" id="slide-12" data-title="Ограничения и развитие" tabindex="-1">
+      <header class="slide-meta"><span>12 / 12</span><span>Ограничения, допущения и развитие</span></header>
+      <div class="slide-body">
+        <h2 class="slide-title">Честные границы демо</h2>
+        <div class="grid-2 split-wide">
+          <div>
+            <ul class="rule-list">
+              <li>Один процесс Uvicorn и локальный SQLite; промышленный кластер и внешняя аутентификация не входят в демо.</li>
+              <li>«1С:Фреш» и «Диадок» — локальные mock-интеграции с проверяемым HTTP-контрактом.</li>
+              <li>Книга клиента даёт кандидатов, а не автоматическую историю. Налоговая логика отсутствует; начисление фиксируется по правилу v1.</li>
+              <li>Московское время принято как фиксированное UTC+3. Поздние события отклоняются.</li>
+              <li>Фото — JPEG/PNG; HEIC требует предварительного преобразования. PDF создаётся через печать браузера.</li>
+              <li>Метрики относятся к опубликованным синтетическим наборам; качество на реальных книгах отдельно не оценивалось.</li>
+            </ul>
+          </div>
+          <div>
+            <section class="roadmap"><h3>Живая 1С</h3><p>Отдельно согласовать контракт, учётные данные, ошибки и повторное использование ключей; локальный mock сохранить для воспроизводимости.</p></section>
+            <section class="roadmap" style="margin-top: 18px"><h3>PostgreSQL при масштабировании</h3><p>Перейти после измерения нагрузки и проектирования миграции, блокировок, резервного копирования и хранения фото.</p></section>
+            <section class="roadmap" style="margin-top: 18px"><h3>Service Worker / оффлайн</h3><p>Добавить очередь операций и разрешение конфликтов. Текущий docs/offline.html остаётся автономным снимком «только чтение».</p></section>
+          </div>
+        </div>
+        <div class="panel ink" style="margin-top: 22px">
+          <h3>Итог для жюри</h3>
+          <p>Проект показывает полный путь контейнера через четыре роли: проверяемый импорт, события, аренду, фото дефекта, ремонт, расчёт, документы и сводку. Запуск и измерения воспроизводятся локально.</p>
+          <p class="note"><strong>Материалы:</strong> README.md · docs/jury_guide.md · docs/pitch.md · docs/eval.md · docs/offline.html</p>
+        </div>
+      </div>
+      <footer class="slide-footer">Перед отправкой: свежий архив, зелёный pytest, tools.eval, сгенерированные XLSX/JPEG, проверка /health, /login и выбранного сетевого пути.</footer>
+    </section>
+  </main>
+
+  <p class="sr-only" id="slide-announcement" aria-live="polite"></p>
+  <nav class="deck-controls" aria-label="Переключение слайдов">
+    <button type="button" id="prev-slide" aria-controls="deck">Назад</button>
+    <span class="deck-counter" aria-hidden="true"><span id="current-slide">1</span> / <span id="total-slides">12</span></span>
+    <button type="button" id="next-slide" aria-controls="deck">Далее</button>
+    <button type="button" class="print-button" id="print-deck">Печать / PDF</button>
+  </nav>
+  <div class="deck-progress" role="progressbar" aria-label="Прогресс презентации" aria-valuemin="1" aria-valuemax="12" aria-valuenow="1"><span id="progress-fill"></span></div>
+
+  <script>
+    (() => {
+      "use strict";
+      const slides = Array.from(document.querySelectorAll(".slide"));
+      const previous = document.getElementById("prev-slide");
+      const next = document.getElementById("next-slide");
+      const counter = document.getElementById("current-slide");
+      const progress = document.querySelector(".deck-progress");
+      const progressFill = document.getElementById("progress-fill");
+      const announcement = document.getElementById("slide-announcement");
+      let current = 0;
+
+      const indexFromHash = () => {
+        const match = window.location.hash.match(/^#slide-(\d+)$/);
+        if (!match) return 0;
+        return Math.min(slides.length - 1, Math.max(0, Number(match[1]) - 1));
+      };
+
+      const showSlide = (index, updateHash = true) => {
+        current = Math.min(slides.length - 1, Math.max(0, index));
+        slides.forEach((slide, slideIndex) => {
+          const active = slideIndex === current;
+          slide.classList.toggle("active", active);
+          slide.setAttribute("aria-hidden", String(!active));
+          slide.setAttribute("aria-roledescription", "слайд");
+          slide.setAttribute("aria-label", `${slideIndex + 1} из ${slides.length}: ${slide.dataset.title}`);
+        });
+        previous.disabled = current === 0;
+        next.disabled = current === slides.length - 1;
+        counter.textContent = String(current + 1);
+        progress.setAttribute("aria-valuenow", String(current + 1));
+        progressFill.style.width = `${((current + 1) / slides.length) * 100}%`;
+        announcement.textContent = `Слайд ${current + 1} из ${slides.length}. ${slides[current].dataset.title}`;
+        if (updateHash) history.replaceState(null, "", `#slide-${current + 1}`);
+      };
+
+      previous.addEventListener("click", () => showSlide(current - 1));
+      next.addEventListener("click", () => showSlide(current + 1));
+      document.getElementById("print-deck").addEventListener("click", () => window.print());
+      window.addEventListener("hashchange", () => showSlide(indexFromHash(), false));
+      document.addEventListener("keydown", (event) => {
+        if (event.altKey || event.ctrlKey || event.metaKey) return;
+        const target = event.target;
+        if (["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName) || target.isContentEditable) return;
+        if (event.code === "Space" && target.closest("button")) return;
+        if (["ArrowRight", "PageDown", "Space"].includes(event.code)) {
+          event.preventDefault();
+          showSlide(current + 1);
+        } else if (["ArrowLeft", "PageUp"].includes(event.code)) {
+          event.preventDefault();
+          showSlide(current - 1);
+        } else if (event.code === "Home") {
+          event.preventDefault();
+          showSlide(0);
+        } else if (event.code === "End") {
+          event.preventDefault();
+          showSlide(slides.length - 1);
+        }
+      });
+
+      document.getElementById("total-slides").textContent = String(slides.length);
+      document.documentElement.classList.add("js");
+      showSlide(indexFromHash(), false);
+    })();
+  </script>
+</body>
+</html>

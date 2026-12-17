@@ -21,10 +21,14 @@ from tools.accounts import create_accounts
 ROOT = Path(__file__).resolve().parents[1]
 README_PATH = ROOT / "README.md"
 PITCH_PATH = ROOT / "docs" / "pitch.md"
+JURY_GUIDE_PATH = ROOT / "docs" / "jury_guide.md"
+PRESENTATION_PATH = ROOT / "docs" / "presentation.html"
 FRESH_PATH = ROOT / "docs" / "fresh.md"
 EVAL_PATH = ROOT / "docs" / "eval.md"
 README = README_PATH.read_text(encoding="utf-8")
 PITCH = PITCH_PATH.read_text(encoding="utf-8")
+JURY_GUIDE = JURY_GUIDE_PATH.read_text(encoding="utf-8")
+PRESENTATION = PRESENTATION_PATH.read_text(encoding="utf-8")
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -101,16 +105,18 @@ def unused_local_port() -> int:
 
 def test_required_files_and_local_links():
     required = [
-        "README.md", "docs/pitch.md", "docs/eval.md", "docs/fresh.md",
+        "README.md", "docs/pitch.md", "docs/jury_guide.md",
+        "docs/presentation.html", "docs/eval.md", "docs/fresh.md",
         "docs/offline.html", "app/main.py", "app/schema.sql",
         "fixtures/demo.xlsx", "fixtures/large.xlsx", "fixtures/expected.json",
-        "requirements.lock", "tools/accounts.py", "tools/sample.py",
-        "tools/eval.py", "tests/test_19.py", "tests/test_21.py",
+        "fixtures/jury_expected.json", "requirements.lock", "tools/accounts.py",
+        "tools/sample.py", "tools/jury.py", "tools/eval.py",
+        "tests/test_19.py", "tests/test_21.py",
     ]
     for relative in required:
         assert (ROOT / relative).is_file(), relative
     checked = 0
-    for document in (README_PATH, PITCH_PATH, FRESH_PATH, EVAL_PATH):
+    for document in (README_PATH, PITCH_PATH, JURY_GUIDE_PATH, FRESH_PATH, EVAL_PATH):
         for source, target in markdown_targets(document):
             path = (source.parent / target).resolve()
             path.relative_to(ROOT)
@@ -357,3 +363,45 @@ def test_inspection_without_damage_shows_clean_text(tmp_path):
     page = client.get("/containers/CSQU3054383/inspection")
     assert page.status_code == 200
     assert "Без повреждений" in page.text
+
+
+def test_jury_guide_contains_checked_demo_expectations():
+    for phrase in (
+        "fixtures/demo.xlsx", "fixtures/jury.xlsx",
+        "8 OK / 1 CHECK_DIGIT / 1 DUPLICATE",
+        "30 OK / 1 CHECK_DIGIT / 1 DUPLICATE",
+        "4500 руб.", "3200 руб.", "DEMO-0001", "f2fcdd9",
+        "APP_ALLOWED_HOSTS", "APP_ALLOWED_ORIGINS", "APP_COOKIE_SECURE",
+        r".\.venv\Scripts\python.exe -m tools.jury",
+    ):
+        assert phrase in JURY_GUIDE
+
+
+def test_presentation_is_self_contained_and_has_all_slides():
+    assert PRESENTATION.lstrip().startswith("<!DOCTYPE html>")
+    assert '<html lang="ru">' in PRESENTATION
+    assert not re.search(r"https?://", PRESENTATION, re.IGNORECASE)
+    assert not re.search(r"@import|url\s*\(\s*['\"]?\s*(?:https?:)?//", PRESENTATION, re.IGNORECASE)
+    assert not re.search(r"\b(?:src|href)\s*=\s*['\"]\s*(?:https?:)?//", PRESENTATION, re.IGNORECASE)
+    slide_ids = re.findall(r'<section class="slide[^"]*" id="slide-(\d+)"', PRESENTATION)
+    assert slide_ids == [str(number) for number in range(1, 13)]
+    for title in (
+        "Проблема и архитектура", "Импорт и валидация", "Роль: Диспетчер",
+        "Роль: Менеджер", "Роль: Сотрудник терминала", "Роль: Бухгалтер",
+        "Сводка, as_of и таймлайн", "Безопасность и надёжность",
+        "Результаты и цифры качества", "Живое демо и запуск",
+        "Ограничения и развитие",
+    ):
+        assert f'data-title="{title}"' in PRESENTATION
+    for control in ("prev-slide", "next-slide", "print-deck"):
+        assert f'id="{control}"' in PRESENTATION
+    for key in ('"ArrowRight"', '"ArrowLeft"', '"Home"', '"End"'):
+        assert key in PRESENTATION
+    assert "window.print()" in PRESENTATION
+    assert "@media print" in PRESENTATION
+    assert "@page" in PRESENTATION
+    for fact in (
+        "318", "100%", "80%", "CSQU3054383", "4500 руб.", "3200 руб.",
+        "DEMO-0001", "PostgreSQL", "Service Worker",
+    ):
+        assert fact in PRESENTATION

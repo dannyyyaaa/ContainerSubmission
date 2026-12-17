@@ -113,9 +113,14 @@ def test_generation_reproducible():
 
 
 def test_xlsx_git_ignored():
+    if not (ROOT / ".git").exists():
+        rules = (ROOT / ".gitignore").read_text(encoding="utf-8").splitlines()
+        assert "*.xlsx" in rules
+        return
     out = subprocess.run(
         ["git", "check-ignore", "fixtures/demo.xlsx", "fixtures/large.xlsx"],
         cwd=ROOT, capture_output=True, text=True,
     )
+    assert out.returncode == 0
     assert "fixtures/demo.xlsx" in out.stdout
     assert "fixtures/large.xlsx" in out.stdout
