@@ -56,6 +56,16 @@ def numbers_xlsx(count=25) -> bytes:
 
 def test_page_size_for_user_agent():
     assert imports.page_size_for(MOBILE_UA) == imports.MOBILE_PAGE_SIZE
+    mobile_user_agents = (
+        "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Chrome/120.0 Safari/537.36",
+        "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15",
+        "Mozilla/5.0 (iPod touch; CPU iPhone OS 16_0 like Mac OS X) AppleWebKit/605.1.15",
+        "Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X) AppleWebKit/605.1.15",
+        "MOZILLA/5.0 (LINUX; ANDROID 13) APPLEWEBKIT/537.36 CHROME/119.0",
+        "Opera/9.80 (J2ME/MIDP; Opera Mini/9.80 (S60; SymbOS; Opera Mobi/23.348; U; en) Presto/2.5.25 Version/10.54",
+    )
+    for user_agent in mobile_user_agents:
+        assert imports.page_size_for(user_agent) == imports.MOBILE_PAGE_SIZE
     assert imports.page_size_for("Mozilla/5.0 (Windows NT 10.0)") == imports.PAGE_SIZE
     assert imports.page_size_for(None) == imports.PAGE_SIZE
     assert 8 <= imports.MOBILE_PAGE_SIZE <= 10

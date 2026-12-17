@@ -54,11 +54,17 @@ BOOK_MAX_COLS = 16
 EQUIPMENT_MAX_COLS = 64
 PAGE_SIZE = 50
 MOBILE_PAGE_SIZE = 10
+MOBILE_USER_AGENT_MARKERS = (
+    "mobile", "android", "iphone", "ipod", "ipad", "windows phone",
+    "blackberry", "opera mini", "iemobile",
+)
 
 
 def page_size_for(user_agent: str | None) -> int:
     """На мобильных устройствах (по User-Agent) страницы короче."""
-    if user_agent and "Mobile" in user_agent:
+    if user_agent and any(
+        marker in user_agent.casefold() for marker in MOBILE_USER_AGENT_MARKERS
+    ):
         return MOBILE_PAGE_SIZE
     return PAGE_SIZE
 
