@@ -25,7 +25,7 @@
 </section>
 {% if tenant %}
 <section class="card">
-  <h2>Начисления арендатора «{{ tenant }}», {{ period_start_msk }} — {{ period_end_msk }}</h2>
+  <h2>Начисления арендатора {{ tenant }}, {{ period_start_msk }} — {{ period_end_msk }}</h2>
   <p class="export-links">Скачать:
     <a href="{{ export_urls.csv }}">CSV</a>
     <a href="{{ export_urls.xlsx }}">XLSX</a>

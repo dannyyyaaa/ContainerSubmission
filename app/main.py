@@ -10,6 +10,8 @@ from fastapi import FastAPI, File, Form, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from starlette.middleware.cors import CORSMiddleware
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from . import (
     auth, billing, db, diadoc, documents, events, exchange, exports, finance, fresh, imports,
@@ -111,13 +113,36 @@ def state_line(state: events.State) -> str:
     return ", ".join(parts)
 
 
+def _config_list(value) -> list[str]:
+    if isinstance(value, str):
+        return [item.strip() for item in value.split(",") if item.strip()]
+    return list(value)
+
+
+def _config_bool(value) -> bool:
+    if isinstance(value, str):
+        return value.strip().lower() in ("1", "true", "yes", "on")
+    return bool(value)
+
+
 def create_app(config: dict | None = None) -> FastAPI:
     cfg = {
         "env": os.environ.get("APP_ENV", "demo"),
         "data_dir": Path(os.environ.get("APP_DATA_DIR", "var")),
+        "allowed_hosts": os.environ.get("APP_ALLOWED_HOSTS", ""),
+        "allowed_origins": os.environ.get("APP_ALLOWED_ORIGINS", ""),
+        "cookie_secure": os.environ.get("APP_COOKIE_SECURE", ""),
     }
     if config:
         cfg.update(config)
+    cfg["allowed_hosts"] = _config_list(cfg["allowed_hosts"])
+    cfg["allowed_origins"] = _config_list(cfg["allowed_origins"])
+    cfg["cookie_secure"] = _config_bool(cfg["cookie_secure"])
+    if "*" in cfg["allowed_origins"]:
+        raise ValueError("APP_ALLOWED_ORIGINS: перечислите точные HTTPS-origin")
+    if cfg["allowed_origins"] and not cfg["cookie_secure"]:
+        raise ValueError("Для APP_ALLOWED_ORIGINS установите APP_COOKIE_SECURE=1")
+    cfg["cookie_samesite"] = "none" if cfg["allowed_origins"] else "lax"
     cfg["data_dir"] = Path(cfg["data_dir"])
     cfg["data_dir"].mkdir(parents=True, exist_ok=True)
     cfg["db_path"] = Path(cfg.get("db_path", cfg["data_dir"] / "demo.db"))
@@ -126,6 +151,16 @@ def create_app(config: dict | None = None) -> FastAPI:
 
     app = FastAPI(title="Где мой контейнер?")
     app.state.config = cfg
+    if cfg["allowed_origins"]:
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=cfg["allowed_origins"],
+            allow_credentials=True,
+            allow_methods=("GET", "POST", "OPTIONS"),
+            allow_headers=("Content-Type", "X-CSRF-Token", "Idempotency-Key"),
+        )
+    if cfg["allowed_hosts"]:
+        app.add_middleware(TrustedHostMiddleware, allowed_hosts=cfg["allowed_hosts"])
     templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
     templates.env.globals["moscow_header_date"] = moscow_header_date
     templates.env.globals["STATUS_STYLE"] = STATUS_STYLE
@@ -182,7 +217,11 @@ def create_app(config: dict | None = None) -> FastAPI:
             conn.close()
         response = RedirectResponse("/", status_code=303)
         response.set_cookie(
-            auth.SESSION_COOKIE, token, httponly=True, samesite="lax"
+            auth.SESSION_COOKIE,
+            token,
+            httponly=True,
+            secure=cfg["cookie_secure"],
+            samesite=cfg["cookie_samesite"],
         )
         return response
 
@@ -201,7 +240,11 @@ def create_app(config: dict | None = None) -> FastAPI:
         finally:
             conn.close()
         response = RedirectResponse("/login", status_code=303)
-        response.delete_cookie(auth.SESSION_COOKIE)
+        response.delete_cookie(
+            auth.SESSION_COOKIE,
+            secure=cfg["cookie_secure"],
+            samesite=cfg["cookie_samesite"],
+        )
         return response
 
     def batch_states(conn, rows, as_of):
