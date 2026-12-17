@@ -305,9 +305,13 @@ def create_app(config: dict | None = None) -> FastAPI:
         norm = iso.normalize(q) if q else ""
         conn = db.connect(cfg["db_path"])
         try:
-            where = "WHERE number LIKE ? ESCAPE '\\'" if norm else ""
-            pattern = norm.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
-            params = (pattern,) if norm else ()
+            conditions = ["created_at <= ?"]
+            params = [as_of_utc]
+            if norm:
+                conditions.append("number LIKE ? ESCAPE '\\'")
+                pattern = norm.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+                params.append(pattern)
+            where = "WHERE " + " AND ".join(conditions)
             rows = conn.execute(
                 f"SELECT id, number, type FROM containers {where} ORDER BY number",
                 params,
@@ -315,7 +319,8 @@ def create_app(config: dict | None = None) -> FastAPI:
             states = batch_states(conn, rows, as_of_utc)
             if norm:
                 park_rows = conn.execute(
-                    "SELECT id, number, type FROM containers"
+                    "SELECT id, number, type FROM containers WHERE created_at <= ?",
+                    (as_of_utc,),
                 ).fetchall()
                 park_states = batch_states(conn, park_rows, as_of_utc)
             else:
@@ -524,11 +529,16 @@ def create_app(config: dict | None = None) -> FastAPI:
         norm = iso.normalize(q) if q else ""
         conn = db.connect(cfg["db_path"])
         try:
-            where = "WHERE number LIKE ? ESCAPE '\\'" if norm else ""
-            pattern = norm.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+            conditions = ["created_at <= ?"]
+            params = [as_of_utc]
+            if norm:
+                conditions.append("number LIKE ? ESCAPE '\\'")
+                pattern = norm.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+                params.append(pattern)
+            where = "WHERE " + " AND ".join(conditions)
             rows = conn.execute(
                 f"SELECT id, number, type FROM containers {where} ORDER BY number",
-                (pattern,) if norm else (),
+                params,
             ).fetchall()
             states = batch_states(conn, rows, as_of_utc)
         finally:
@@ -1519,6 +1529,12 @@ def create_app(config: dict | None = None) -> FastAPI:
                 return HTMLResponse("Контейнер не найден", status_code=404)
             try:
                 with db.operation(conn):
+                    previous_issue = None
+                    if kind == "ISSUED" and request_key:
+                        previous_issue = conn.execute(
+                            "SELECT id FROM events WHERE request_key = ?",
+                            (request_key,),
+                        ).fetchone()
                     saved = events.append(
                         conn,
                         container["id"],
@@ -1529,7 +1545,17 @@ def create_app(config: dict | None = None) -> FastAPI:
                         reason=reason,
                         request_key=request_key,
                     )
-                    if kind == "ISSUED" and expected_date:
+                    if kind == "ISSUED" and previous_issue is not None:
+                        previous_date = conn.execute(
+                            "SELECT expected_date FROM rent_expectations"
+                            " WHERE issue_event_id = ?",
+                            (saved.id,),
+                        ).fetchone()
+                        if (previous_date["expected_date"] if previous_date else "") != expected_date:
+                            raise events.KeyConflictError(
+                                "ключ уже использован с другой ожидаемой датой возврата"
+                            )
+                    elif kind == "ISSUED" and expected_date:
                         billing.save_expectation(conn, saved.id, expected_date)
                     if kind == "RETURNED" and billing.charge_for_return(
                         conn, saved.id
@@ -1739,7 +1765,7 @@ def create_app(config: dict | None = None) -> FastAPI:
                         previous = events.replay(
                             conn, container["id"], "INSPECTED", occurred_at,
                             {"description": description, "damaged": damaged},
-                            request_key,
+                            request_key, reason=reason,
                         )
                 except events.KeyConflictError:
                     return HTMLResponse(

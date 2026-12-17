@@ -308,6 +308,7 @@ def _replay(
     occurred_at: str,
     payload_json: str,
     request_key: Optional[str],
+    reason: Optional[str],
 ) -> Optional[Event]:
     if request_key is None:
         return None
@@ -321,6 +322,7 @@ def _replay(
         and prev["kind"] == kind
         and prev["occurred_at"] == occurred_at
         and prev["payload_json"] == payload_json
+        and prev["reason"] == reason
     ):
         return Event.from_row(prev)
     raise KeyConflictError("ключ уже использован с другим телом события")
@@ -333,6 +335,7 @@ def replay(
     occurred_at: str,
     payload_data: dict,
     request_key: Optional[str],
+    reason: Optional[str] = None,
 ) -> Optional[Event]:
     """Найти прежний результат до переходов, расчётов и побочных операций."""
     if request_key is None:
@@ -345,7 +348,7 @@ def replay(
     kind, payload = build_payload(kind, payload_data)
     payload_json = json.dumps(asdict(payload), ensure_ascii=False, sort_keys=True)
     return _replay(
-        conn, container_id, kind, occurred_at, payload_json, request_key
+        conn, container_id, kind, occurred_at, payload_json, request_key, reason
     )
 
 
@@ -368,7 +371,7 @@ def append(
         recorded_at = utc_now()
 
     previous = _replay(
-        conn, container_id, kind, occurred_at, payload_json, request_key
+        conn, container_id, kind, occurred_at, payload_json, request_key, reason
     )
     if previous is not None:
         return previous

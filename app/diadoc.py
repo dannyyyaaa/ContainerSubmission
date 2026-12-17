@@ -48,7 +48,9 @@ def check_body(conn: sqlite3.Connection, body: dict) -> dict:
         number = str(body["document_number"])
         container = str(body["container"])
         counterparty = str(body["counterparty"])
-        amount_kop = int(body["amount_kop"])
+        if type(body["amount_kop"]) is not int:
+            raise TypeError
+        amount_kop = body["amount_kop"]
         currency = str(body["currency"])
     except (KeyError, TypeError, ValueError):
         raise DiadocError(

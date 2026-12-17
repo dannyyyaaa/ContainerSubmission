@@ -7,11 +7,17 @@ from openpyxl import Workbook
 XLSX_MEDIA = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 
+def _safe_cell(value):
+    if isinstance(value, str) and value.lstrip().startswith(("=", "+", "-", "@")):
+        return "'" + value
+    return value
+
+
 def csv_bytes(headers: list[str], rows: list[list]) -> bytes:
     buffer = io.StringIO(newline="")
     writer = csv.writer(buffer, delimiter=";", lineterminator="\r\n")
-    writer.writerow(headers)
-    writer.writerows(rows)
+    writer.writerow([_safe_cell(value) for value in headers])
+    writer.writerows([_safe_cell(value) for value in row] for row in rows)
     return buffer.getvalue().encode("utf-8-sig")
 
 
@@ -22,9 +28,9 @@ def xlsx_bytes(sheets: list[tuple[str, list[str], list[list]]]) -> bytes:
         sheet = workbook.active if first else workbook.create_sheet()
         first = False
         sheet.title = title
-        sheet.append(headers)
+        sheet.append([_safe_cell(value) for value in headers])
         for row in rows:
-            sheet.append(row)
+            sheet.append([_safe_cell(value) for value in row])
         sheet.freeze_panes = "A2"
         sheet.auto_filter.ref = sheet.dimensions
         for column in sheet.columns:

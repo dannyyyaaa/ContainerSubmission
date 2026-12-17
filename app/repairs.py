@@ -59,7 +59,7 @@ def start_repair(
     """REPAIR_STARTED и строка repairs в общей транзакции вызывающего."""
     previous = events.replay(
         conn, container_id, "REPAIR_STARTED", occurred_at,
-        {"contractor": contractor}, request_key,
+        {"contractor": contractor}, request_key, reason=reason,
     )
     if previous is not None:
         return previous
@@ -107,7 +107,7 @@ def finish_repair(
     """REPAIR_FINISHED и закрытие repairs в общей транзакции вызывающего."""
     previous = events.replay(
         conn, container_id, "REPAIR_FINISHED", occurred_at,
-        {"cost_kop": cost_kop}, request_key,
+        {"cost_kop": cost_kop}, request_key, reason=reason,
     )
     if previous is not None:
         return previous

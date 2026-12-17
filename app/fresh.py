@@ -21,11 +21,13 @@ def body_hash(body: dict) -> str:
 def check_body(conn: sqlite3.Connection, body: dict) -> dict:
     """Сверка тела счёта с начислением в БД; возвращает нормализованный dict."""
     try:
-        charge_id = int(body["charge_id"])
+        if type(body["charge_id"]) is not int or type(body["amount_kop"]) is not int:
+            raise TypeError
+        charge_id = body["charge_id"]
         container = str(body["container"])
-        amount_kop = int(body["amount_kop"])
+        amount_kop = body["amount_kop"]
         currency = str(body["currency"])
-    except (KeyError, TypeError, ValueError):
+    except (KeyError, TypeError):
         raise FreshError("нужны charge_id, container, amount_kop, currency")
     if currency != "RUB":
         raise FreshError("валюта должна быть RUB")
