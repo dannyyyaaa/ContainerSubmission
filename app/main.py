@@ -18,6 +18,7 @@ from . import (
     integrations, iso, messages, photos, repairs, summary, workflow,
 )
 from .status_style import STATUS_STYLE, TRUCK_CAB, TRUCK_WINDOW
+from .space import SpacePrefixMiddleware
 
 BASE_DIR = Path(__file__).resolve().parent
 
@@ -132,6 +133,7 @@ def create_app(config: dict | None = None) -> FastAPI:
         "allowed_hosts": os.environ.get("APP_ALLOWED_HOSTS", ""),
         "allowed_origins": os.environ.get("APP_ALLOWED_ORIGINS", ""),
         "cookie_secure": os.environ.get("APP_COOKIE_SECURE", ""),
+        "space_prefix": os.environ.get("APP_SPACE_PREFIX", ""),
     }
     if config:
         cfg.update(config)
@@ -150,6 +152,7 @@ def create_app(config: dict | None = None) -> FastAPI:
     db.init_db(cfg["db_path"])
 
     app = FastAPI(title="Где мой контейнер?")
+    app.add_middleware(SpacePrefixMiddleware, enabled=_config_bool(cfg["space_prefix"]))
     app.state.config = cfg
     if cfg["allowed_origins"]:
         app.add_middleware(

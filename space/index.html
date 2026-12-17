@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Учёт движения, аренды, осмотра и ремонта контейнеров. Автономное демо и запуск полного приложения.">
+  <title>Где мой контейнер?</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <script src="site.js" defer></script>
+</head>
+<body>
+  <header class="masthead">
+    <a class="brand" href="#top" aria-label="Где мой контейнер? — к началу страницы">ГМК<span>/26</span></a>
+    <a href="#demo">Смотреть сценарий</a>
+  </header>
+
+  <main id="top">
+    <section class="hero" aria-labelledby="hero-title">
+      <div class="hero-copy">
+        <p class="kicker">Единая история каждого контейнера</p>
+        <h1 id="hero-title">Где мой<br>контейнер?</h1>
+        <p class="lead">От первой строки Excel до акта ремонта: движение, рейс, аренда и расходы в одном реестре.</p>
+        <div class="actions">
+          <a class="button button-primary" id="open-app" href="/__space/backend/login">Запустить приложение</a>
+          <a class="button button-quiet" href="#demo">Демо без сервера</a>
+        </div>
+      </div>
+      <div class="container-mark" aria-label="Демонстрационный контейнер CSQU3054383">
+        <div class="container-roof" aria-hidden="true"></div>
+        <div class="container-code"><span>CSQU</span><strong>305438</strong><b>3</b></div>
+        <div class="container-meta"><span>22G1</span><span>MAX GR 30 480 KG</span></div>
+        <div class="container-route"><span>Прибытие</span><span>Рейс TR-204</span><span>Возврат</span></div>
+      </div>
+    </section>
+
+    <section class="proof" aria-label="Результаты эталонного сценария">
+      <div><strong>8</strong><span>карточек из 10 строк</span></div>
+      <div><strong>5</strong><span>шагов жизненного цикла</span></div>
+      <div><strong>1</strong><span>источник состояния — события</span></div>
+    </section>
+
+    <section class="live" id="live-settings" aria-labelledby="live-title">
+      <div>
+        <h2 id="live-title">Полная рабочая версия</h2>
+        <p>Вход, реестр, импорт Excel, аренда, осмотры, ремонт и документы работают на подключённом сервере. Если сервер временно недоступен, используйте автономный сценарий ниже.</p>
+        <a class="button button-primary" href="/__space/backend/login">Войти в приложение</a>
+      </div>
+    </section>
+
+    <section class="scenario" id="demo" aria-labelledby="demo-title">
+      <div class="section-heading">
+        <h2 id="demo-title">Эталонный прогон</h2>
+        <p>Синтетические данные, только чтение. Работает даже при остановленном сервере.</p>
+      </div>
+      <nav class="demo-tabs" aria-label="Разделы демонстрации">
+        <button type="button" data-demo-page="offline.html" aria-pressed="true">Результаты сценария</button>
+        <button type="button" data-demo-page="presentation.html" aria-pressed="false">Презентация</button>
+      </nav>
+      <iframe id="demo-frame" title="Автономная демонстрация проекта" src="offline.html"></iframe>
+      <p class="demo-fallback">Если встроенный просмотр недоступен, <a id="demo-direct" href="offline.html">откройте демонстрацию на отдельной странице</a>.</p>
+    </section>
+  </main>
+
+  <footer>
+    <strong>Где мой контейнер?</strong>
+    <span>FastAPI · SQLite · без внешних сервисов</span>
+  </footer>
+</body>
+</html>
